@@ -2,13 +2,17 @@
   "name": "posti-mcp-app",
   "version": "0.1.0",
   "private": true,
-  "description": "Ask your own AI assistant where your parcels are, by tracking code, with an MCP server on your own computer or your own Cloudflare Worker. Uses Posti's public tracking page. Unofficial, not made by Posti.",
+  "description": "MCP server for Posti parcels in Finland: ask Claude, ChatGPT or another AI assistant where your parcel is, by tracking code. Runs on your own computer or your own Cloudflare Worker. Uses Posti's public tracking page. Unofficial, not made by Posti.",
   "keywords": [
     "mcp",
     "mcp-server",
+    "model-context-protocol",
     "posti",
     "parcel-tracking",
-    "finland"
+    "paketin-seuranta",
+    "finland",
+    "claude",
+    "chatgpt"
   ],
   "homepage": "https://github.com/chenhunghan/posti-mcp-app#readme",
   "bugs": "https://github.com/chenhunghan/posti-mcp-app/issues",
