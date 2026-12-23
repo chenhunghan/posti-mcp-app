@@ -1,6 +1,6 @@
 {
   "name": "posti-mcp-app",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "MCP server for Posti parcels in Finland: ask Claude, ChatGPT or another AI assistant where your parcel is, by tracking code. Runs on your own computer or your own Cloudflare Worker. Uses Posti's public tracking page. Unofficial, not made by Posti.",
   "keywords": [

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/chenhunghan/posti-mcp-app/compare/posti-mcp-app-v0.1.0...posti-mcp-app-v0.1.1) (2026-12-23)
+
+
+### Documentation
+
+* make the project easier to find, and list releases in the MCP registry ([#2](https://github.com/chenhunghan/posti-mcp-app/issues/2)) ([5e9e0bd](https://github.com/chenhunghan/posti-mcp-app/commit/5e9e0bd592ffd88890f53b8d5afa97500b678145))
+
 ## 0.1.0 (2026-12-23)
 
 
