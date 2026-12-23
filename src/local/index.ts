@@ -1,15 +1,26 @@
-/** The command for a person's own computer. */
+/**
+ * The command. Without a word after it, it's an MCP server on stdio for the
+ * assistant that started it. The others are for the person, in a terminal.
+ */
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import packageJson from "../../package.json" with { type: "json" };
+import { Parcels } from "../parcels.js";
+import { Posti } from "../posti/client.js";
 import { tidy } from "../posti/code.js";
 import { probe } from "../probe.js";
+import { createServer } from "../server.js";
 import { Tell } from "../tell.js";
-import { openKept } from "./files.js";
+import { locked, openFolder, openKept } from "./files.js";
 import { send } from "./send.js";
 
 const HELP = `${packageJson.name} ${packageJson.version}, not made by Posti
 
+An assistant starts it without anything after its name. You can use:
+  reset     delete the saved parcels
   probe     show how Posti's answer about a parcel is built, without what it says
 `;
 
@@ -34,8 +45,30 @@ function hiddenLine(question: string): Promise<string> {
   });
 }
 
+const FILE = "data.sqlite";
+
+function runServer(): void {
+  // Standard output belongs to MCP, and nothing is logged anywhere
+  for (const way of ["log", "info", "debug", "warn", "error"] as const) console[way] = () => undefined;
+  const folder = openFolder();
+  const { kept } = openKept(join(folder, FILE));
+  const parcels = new Parcels(kept, new Posti(kept, send), (run) => locked(join(folder, "posti.lock"), run));
+  // The assistant has gone
+  process.stdin.once("end", () => process.exit()).once("close", () => process.exit());
+  process.stdout.once("error", () => process.exit());
+  serveStdio(() => createServer(parcels));
+}
+
 async function main(command: string | undefined): Promise<void> {
   switch (command) {
+    case undefined:
+      return runServer();
+    case "reset": {
+      const folder = openFolder();
+      for (const file of [FILE, `${FILE}-journal`]) rmSync(join(folder, file), { force: true });
+      say(`Everything saved is deleted from ${folder}.`);
+      break;
+    }
     case "probe": {
       const code = tidy(await hiddenLine("Paste a tracking code of yours and press Enter. It isn't shown: "));
       if (!code) throw new Tell("That isn't a tracking code. Start again, and paste only the code: letters and digits, such as JJFI and 17 digits.");
@@ -44,7 +77,7 @@ async function main(command: string | undefined): Promise<void> {
     }
     default:
       say(HELP);
-      process.exitCode = ["help", "--help", "-h", "--version", "-v"].includes(command ?? "") ? 0 : 1;
+      process.exitCode = ["help", "--help", "-h", "--version", "-v"].includes(command) ? 0 : 1;
   }
 }
 

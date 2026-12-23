@@ -28,8 +28,11 @@
     "node": ">=22.19"
   },
   "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "node scripts/update-bootstrap.mjs && wrangler deploy --var \"UPDATES_OFF:$(node scripts/update-bootstrap.mjs --var)\"",
     "check": "tsc",
     "test": "vitest run",
+    "build:check": "wrangler deploy --dry-run --outdir .wrangler/check",
     "build:local": "node scripts/build.mjs",
     "probe": "npm run -s build:local && node dist/index.js probe"
   },
@@ -50,5 +53,15 @@
   },
   "allowScripts": {
     "workerd@1.20261217.1": true
+  },
+  "cloudflare": {
+    "bindings": {
+      "OAUTH_KV": {
+        "description": "Leave as-is: Cloudflare creates this automatically for sign-in."
+      },
+      "OWNER_PIN": {
+        "description": "The only thing you need to enter. Choose a new PIN only you know, at least 4 characters. Not one you use elsewhere. You enter it when you connect an AI assistant."
+      }
+    }
   }
 }

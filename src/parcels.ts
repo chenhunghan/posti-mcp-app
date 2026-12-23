@@ -1,0 +1,139 @@
+/** The person's own list, and looking codes up. Posti is asked only while someone is waiting for the answer. */
+import type { Kept } from "./kept.js";
+import { isObject, type Posti, Withheld } from "./posti/client.js";
+import { isDone, type Parcel, readParcel } from "./posti/parcel.js";
+import { Tell } from "./tell.js";
+import { daysBetween, inFinland } from "./when.js";
+
+/** An answer is used again for this long */
+export const FRESH_MS = 5 * 60_000;
+export const MOST_SAVED = 20;
+/** Days until a parcel leaves the list by itself: after it was delivered, and when nothing is heard of it */
+export const LEAVES = { done: 14, silent: 90 };
+/** After so many problems in a row of questions, Posti isn't asked about the rest. More than one, so that a single parcel can't keep the others from being seen */
+const MOST_PROBLEMS = 2;
+/** A code that isn't the parcel's own can find several */
+const MOST_FOUND = 3;
+
+/** What Posti said about a code, and when */
+export interface Look {
+  at: number;
+  parcels: Parcel[];
+  found: number;
+  /** Posti left something out, with an error */
+  partly?: boolean;
+  /** Posti doesn't show it any more: the rest is the last that was known */
+  gone?: boolean;
+}
+export interface Saved {
+  code: string;
+  name?: string;
+  added: number;
+  look?: Look;
+  /** What the person was last told */
+  seen?: { at: number; status?: string; event?: string };
+}
+export interface Result {
+  code: string;
+  look?: Look;
+  /** Why Posti wasn't asked now, or didn't answer. Then `look` is an older one, if there is one */
+  problem?: string;
+}
+
+export class Parcels {
+  /** Codes that aren't saved stay in memory only */
+  private recent = new Map<string, Look>();
+
+  constructor(
+    private kept: Kept,
+    private posti: Posti,
+    /** Waits until nothing else here asks Posti for anything, runs, and lets go */
+    private alone: <T>(run: () => Promise<T>) => Promise<T>,
+  ) {}
+
+  now = (): number => this.kept.now();
+
+  /** The saved ones. Those whose time is over are deleted. */
+  saved(): Saved[] {
+    const good = this.current();
+    if (good.length < this.all().length) this.change((list) => list);
+    return good;
+  }
+  private all = (): Saved[] => this.kept.get<Saved[]>("parcels") ?? [];
+  private current(): Saved[] {
+    const today = inFinland(this.now());
+    return this.all().filter(({ look, added }) => {
+      const last = look?.parcels.flatMap((p) => p.events[0]?.at ?? []).sort().at(-1) ?? "";
+      const from = last > inFinland(added) ? last : inFinland(added);
+      return daysBetween(from, today) <= (done(look) ? LEAVES.done : LEAVES.silent);
+    });
+  }
+  /** Changes the list as it is now, which another assistant may have changed meanwhile. */
+  private change(how: (list: Saved[]) => Saved[]): void {
+    this.kept.whole(() => this.kept.put("parcels", how(this.current())));
+  }
+  private update(code: string, how: (one: Saved) => Partial<Saved>): void {
+    this.change((list) => list.map((one) => (one.code === code ? { ...one, ...how(one) } : one)));
+  }
+
+  /** What Posti says about each code, in the same order. */
+  look(codes: string[]): Promise<Result[]> {
+    return this.alone(async () => {
+      const results: Result[] = [];
+      let problem = "";
+      let problems = 0;
+      for (const code of codes) {
+        const saved = this.saved().find((s) => s.code === code)?.look;
+        const recent = this.recent.get(code);
+        const known = saved && saved.at >= (recent?.at ?? 0) ? saved : recent;
+        const good = known && (this.now() - known.at < FRESH_MS || (known === saved && done(known)));
+        if (good || problems >= MOST_PROBLEMS) {
+          results.push({ code, ...(known && { look: known }), ...(!good && { problem }) });
+          continue;
+        }
+        try {
+          results.push({ code, look: await this.ask(code, saved) });
+        } catch (err) {
+          if (!(err instanceof Tell)) throw err;
+          problem = err.message;
+          if (!(err instanceof Withheld)) problems++;
+          results.push({ code, ...(known && { look: known }), problem });
+        }
+      }
+      return results;
+    });
+  }
+
+  private async ask(code: string, before: Look | undefined): Promise<Look> {
+    const { hits, refused } = await this.posti.search(code);
+    const exact = hits.filter((h) => h["displayId"] === code || (Array.isArray(h["packages"]) && h["packages"].some((p) => isObject(p) && p["trackingNumber"] === code)));
+    const right = exact.length ? exact : hits;
+    const at = this.now();
+    const look: Look = right.length || !before?.parcels.length ? { at, parcels: right.slice(0, MOST_FOUND).map(readParcel), found: right.length, ...(refused.length && { partly: true }) } : { ...before, at, gone: true };
+    for (const [old, { at: then }] of this.recent) if (at - then > FRESH_MS) this.recent.delete(old);
+    this.recent.set(code, look);
+    if (this.saved().some((s) => s.code === code)) this.update(code, () => ({ look }));
+    return look;
+  }
+
+  /** Saves a code, or gives a saved one another name. True when it's new. */
+  save(code: string, name?: string): boolean {
+    let isNew = false;
+    this.change((list) => {
+      if (list.some((s) => s.code === code)) return list.map((s) => (s.code === code && name ? { ...s, name } : s));
+      if (list.length >= MOST_SAVED) throw new Tell(`The list is full: ${MOST_SAVED} parcels. Nothing was saved. Remove one with posti_remove_parcel first. posti_track looks a code up without saving it.`);
+      isNew = true;
+      return [...list, { code, ...(name && { name }), added: this.now() }];
+    });
+    return isNew;
+  }
+  /** Notes what the person has been told, so that the next answer can say what's new. */
+  told(codes: string[]): void {
+    this.change((list) => list.map((s) => (codes.includes(s.code) && s.look ? { ...s, seen: { at: this.now(), status: s.look.parcels[0]?.status, event: s.look.parcels[0]?.events[0]?.at } } : s)));
+  }
+  remove(code: string): void {
+    this.change((list) => list.filter((s) => s.code !== code));
+  }
+}
+
+export const done = (look: Look | undefined): boolean => Boolean(look?.parcels.length) && look!.parcels.every(isDone);

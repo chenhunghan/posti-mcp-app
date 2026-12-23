@@ -111,10 +111,10 @@ export async function probe(code: string, kept: Kept, send: Send, say: (line: st
   };
   const posti = new Posti(kept, send, { heard });
   let fine = true;
-  const step = async (what: string, terms: string[], options: Parameters<Posti["search"]>[1]): Promise<Json[] | undefined> => {
+  const step = async (what: string, options: Parameters<Posti["search"]>[1]): Promise<Json[] | undefined> => {
     if (posti.paused()) return undefined;
     try {
-      const { hits, refused } = await posti.search(terms, options);
+      const { hits, refused } = await posti.search(code, options);
       print(`=> ${what}: ${hits.length} found${refused.length ? `, without ${refused.join(", ")}` : ""}`);
       return hits;
     } catch (err) {
@@ -124,12 +124,12 @@ export async function probe(code: string, kept: Kept, send: Send, say: (line: st
     }
   };
 
-  print("This asks Posti five things or so, and changes nothing.");
+  print("This asks Posti four things, and changes nothing.");
   print("It prints which fields are filled and what kind of thing is in them.");
   print("Not your code, names, addresses, pickup codes or what the events say.");
   print(`Your code has ${code.replace(/\d/g, "").length} letters and ${code.replace(/\D/g, "").length} digits${/^[A-Z]+\d+$/.test(code) ? ", the letters first" : ""}.`);
 
-  const all = await step("all fields, in English", [code], { fields: EVERYTHING, locale: "en" });
+  const all = await step("all fields, in English", { fields: EVERYTHING, locale: "en" });
   for (const [i, hit] of (all ?? []).entries()) {
     if (all!.length > 1) print(` Parcel ${i + 1}:`);
     for (const line of shapeOf(hit, code)) print(line);
@@ -141,15 +141,13 @@ export async function probe(code: string, kept: Kept, send: Send, say: (line: st
     print(`=> order of the events: ${times.length < 2 ? "too few to tell" : up ? "oldest first" : down ? "newest first" : "mixed"}`);
     print(`=> events that have their city in the text too: ${events.filter((e) => typeof e["city"] === "string" && e["city"] && String(e["eventDescription"]).toLowerCase().includes(e["city"].toLowerCase())).length} of ${events.length}`);
 
-    for (const locale of ["fi", "sv"]) {
-      const other = eventsOf((await step(`the events with locale "${locale}"`, [code], { fields: "events { city eventDescription reasonDescription timestamp }", locale })) ?? []);
+    // The first of these asks for what the server itself needs, so that search is tried too
+    for (const [locale, options] of [["fi", {}], ["sv", { fields: "events { eventDescription }" }]] as const) {
+      const other = eventsOf((await step(`${locale === "fi" ? "the server's own search" : "the events"} with locale "${locale}"`, { ...options, locale })) ?? []);
       const differ = other.filter((e, i) => e["eventDescription"] !== events[i]?.["eventDescription"]).length;
       if (other.length) print(`=> the locale matters: ${yes(differ > 0)} (${differ} of ${other.length} texts differ from the English ones)`);
     }
-    const madeUp = "JJFI00000000000000000";
-    const two = await step("the real code and a made-up one in one search", [code, madeUp], undefined);
-    if (two) print(`=> several codes in one search work: ${two.some((h) => h["displayId"] === all[0]?.["displayId"]) ? "yes, the real one was found" : "no"}. This search used only the fields that the server needs.`);
-  } else if (all) print("Posti knows no parcel with this code. Try one that is on its way or came in the last two months.");
+  } else if (all) print("Posti knows no parcel with this code. Posti's page shows parcels for about 2.5 months. Try a newer one.");
 
   if (posti.paused()) print("\nPosti turned a request away, so this stopped.");
   print(`\nRequests: ${requests}, to ${new URL(SEARCH_URL).hostname} and for a pass. You can show all of the text above to someone who helps.`);

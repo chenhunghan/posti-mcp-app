@@ -35,9 +35,8 @@ describe("the probe", () => {
       expect(text).toContain("pickupPoint.openingHours[].opens: 99:99 (6×); nothing");
       expect(text).toContain("order of the events: newest first");
       expect(text).toContain('the locale matters: yes (3 of 3 texts differ');
-      expect(text).toContain("several codes in one search work: no");
-      expect(text).toContain("Requests: 5,");
-      expect(posti.heard).toHaveLength(5);
+      expect(text).toContain("Requests: 4,");
+      expect(posti.heard).toHaveLength(4);
       expect(new Set(posti.heard.map((h) => h.headers["user-agent"]))).toEqual(new Set([USER_AGENT]));
       expect(posti.heard.flatMap((h) => Object.keys(h.headers))).not.toContain("origin");
     }
@@ -76,6 +75,6 @@ describe("the probe", () => {
     expect(stdout.replace(/\s/g, "").toUpperCase()).not.toContain(LOCKER);
     expect(existsSync(pc.folder)).toBe(false);
     expect(await pc.run(["probe"], "hello\n")).toMatchObject({ code: 1, stderr: expect.stringContaining("isn't a tracking code") });
-    expect(pc.posti.asked).toEqual([LOCKER, LOCKER, LOCKER, LOCKER, "JJFI00000000000000000"]);
+    expect(pc.posti.asked).toEqual([LOCKER, LOCKER, LOCKER]);
   });
 });

@@ -29,7 +29,7 @@ const status = (main: string, subStatus: string[] = [], exception: string | null
 export const inLocker = (code = LOCKER): Raw => ({
   ...base(code),
   displayName: "Kenkäkauppa Esimerkki Oy",
-  delivery: { method: "PICKUP_POINT", restrictions: null, time: { type: "ESTIMATED", timestamp: "2026-12-22T22:00:00.000Z", timestampLatest: null }, destination: { name: "Maija Esimerkki", street: "Keksitty katu 5 A 12", postcode: "00999", city: "HELSINKI" } },
+  delivery: { method: "PICKUP_POINT", restrictions: [], time: { type: "ESTIMATED", timestamp: "2026-12-22T22:00:00.000Z", timestampLatest: null }, destination: { name: "Maija Esimerkki", street: "Keksitty katu 5 A 12", postcode: "00999", city: "HELSINKI" } },
   pickupPoint: {
     type: "LOCKER", status: "SHELVED", lastCollectionDate: "2026-12-29", codPayableOnLocation: false, pupCode: "0099901",
     pickupDetails: { identification: "PIN", pickupMethod: "LOCKER_CODE", pinCode: "731946", lockerId: "14/2", shelfId: null, itemId: null },
@@ -53,7 +53,7 @@ export const atServicePoint = (code = SERVICE): Raw => ({
 /** On its way to the door, with a time that Posti has confirmed */
 export const coming = (code = COMING, type = "CONFIRMED"): Raw => ({
   ...base(code),
-  delivery: { method: "DESTINATION_ADDRESS", restrictions: null, time: { type, timestamp: "2026-12-28T15:00:00.000Z", timestampLatest: "2026-12-28T19:00:00.000Z" }, destination: null },
+  delivery: { method: "DESTINATION_ADDRESS", restrictions: [], time: { type, timestamp: "2026-12-28T15:00:00.000Z", timestampLatest: "2026-12-28T19:00:00.000Z" }, destination: null },
   status: status("IN_TRANSPORT"),
   events: [event("2026-12-23T03:40:00.000Z", "The item is in sorting", "VANTAA")],
 });

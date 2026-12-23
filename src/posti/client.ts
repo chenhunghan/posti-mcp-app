@@ -21,7 +21,7 @@ const MARGIN_MS = 2 * MINUTE;
 /** How long Posti is left alone after a no, unless it asks for longer */
 const PAUSE_MS = { 403: 60 * MINUTE, 429: 15 * MINUTE } as Record<number, number>;
 const LONGEST_PAUSE_MS = 24 * 60 * MINUTE;
-/** Each code is a search of its own. A person's list fits in a minute */
+/** A person's list fits in a minute */
 export const MOST_SEARCHES = { minute: 20, day: 400 };
 
 /** Only what the answers need. Nothing about who gets the parcel or where they live */
@@ -49,7 +49,7 @@ export const isObject = (value: unknown): value is Json => typeof value === "obj
 
 export interface Hits {
   hits: Json[];
-  /** Names of the fields that Posti didn't give to a visitor */
+  /** Names of the fields that came back with an error instead */
   refused: string[];
 }
 
@@ -62,6 +62,13 @@ interface Pass {
 export class Unexpected extends Tell {
   constructor(readonly got: string) {
     super(`Posti answered in a way this program doesn't understand (${got}). Its tracking page may have changed. Nothing was guessed. The person can look at Posti's own page.`);
+  }
+}
+
+/** Posti has something for this code and doesn't show it. That says nothing about other codes. */
+export class Withheld extends Tell {
+  constructor() {
+    super("Posti's answer about this code has an error instead of a parcel. There can still be one. Posti's own page or the OmaPosti app may show it.");
   }
 }
 
@@ -83,14 +90,18 @@ export class Posti {
     return until === undefined ? undefined : `Posti turned this program's requests away, so it leaves Posti alone until ${clock(until)}, Finnish time. Asking again before that doesn't help. Posti's own page may still work.`;
   }
 
-  /** The parcels that a search finds. The caller makes sure that there's only one search at a time, so a pass is never renewed twice at once. */
-  async search(terms: string[], { fields = FIELDS, locale = "en" }: { fields?: string; locale?: string } = {}): Promise<Hits> {
+  /**
+   * The parcels that a code finds. Posti's page says to search for one code at a
+   * time, so this does. The caller makes sure that there's only one search at a
+   * time, so a pass is never renewed twice at once.
+   */
+  async search(code: string, { fields = FIELDS, locale = "en" }: { fields?: string; locale?: string } = {}): Promise<Hits> {
     const paused = this.paused();
     if (paused) throw new Tell(paused);
     const allowed = this.kept.allow({ what: "searches", most: MOST_SEARCHES.minute, ms: MINUTE }, { what: "searches today", most: MOST_SEARCHES.day, ms: 1440 * MINUTE });
     if (!allowed.ok) throw new Tell(`This program asks Posti about ${MOST_SEARCHES.minute} codes a minute and ${MOST_SEARCHES.day} a day at most. It can go on ${allowed.waitMs > 90_000 ? `after ${clock(this.kept.now() + allowed.waitMs)}, Finnish time` : `in ${Math.ceil(allowed.waitMs / 1000)} seconds`}.`);
 
-    const body = JSON.stringify({ operationName: "SearchShipments", query: search(fields), variables: { page: 1, pageSize: 10, type: "PUBLIC_SHIPMENTS", searchTerms: terms, role: null, locale } });
+    const body = JSON.stringify({ operationName: "SearchShipments", query: search(fields), variables: { page: 1, pageSize: 20, type: "PUBLIC_SHIPMENTS", searchTerms: [code], role: null, locale } });
     const ask = async () => {
       const pass = this.kept.get<Pass>("pass") ?? (await this.newPass());
       return this.ask("search", SEARCH_URL, { "Content-Type": "application/json", authorization: pass.role, "x-posti-token": `Bearer ${pass.id}` }, body);
@@ -149,13 +160,15 @@ function json({ status, body }: Answer, what: string): unknown {
   }
 }
 
-/** A part that Posti refuses comes back empty, with an error that names it. Without a list, it isn't "nothing found". */
+/** A part that Posti refuses comes back empty, with an error that names it. Neither no list nor an empty one with an error is "nothing found". */
 function hitsOf(answer: unknown): Hits {
   const found = isObject(answer) && isObject(answer["data"]) ? answer["data"]["consumerSearchShipments"] : undefined;
   if (!isObject(found) || !Array.isArray(found["hits"])) throw new Unexpected("no list of parcels");
   const errors = isObject(answer) && Array.isArray(answer["errors"]) ? answer["errors"].filter(isObject) : [];
+  const hits = found["hits"].filter(isObject);
+  if (!hits.length && (errors.length || found["hits"].length)) throw new Withheld();
   const names = errors.map((e) => (Array.isArray(e["path"]) ? e["path"].filter((p) => typeof p === "string" && /^[A-Za-z]{2,40}$/.test(p)).at(-1) : undefined) ?? "something");
-  return { hits: found["hits"].filter(isObject), refused: [...new Set(names as string[])] };
+  return { hits, refused: [...new Set(names as string[])] };
 }
 
 /** When a pass ends, as it says itself; 0 when it doesn't say */

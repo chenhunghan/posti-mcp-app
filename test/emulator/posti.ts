@@ -64,8 +64,6 @@ export class FakePosti {
   heard: Heard[] = [];
   /** How long a pass is good */
   passMs = 3_600_000;
-  /** Posti's page says to search for one code at a time */
-  several = false;
   /** Fields that a visitor doesn't get, by their last name */
   withheld = new Set<string>();
   /** Another answer than the usual, for the tests of what goes wrong */
@@ -132,7 +130,8 @@ export class FakePosti {
     const asked = selection(query.slice(query.indexOf("{ ", query.indexOf("hits")))) as Fields;
     if (!right || !within(asked, SCHEMA)) return void answer(200, { data: null, errors: [{ errorType: null, path: null, message: "Validation error" }] });
 
-    const found = searchTerms.length === 1 || this.several ? searchTerms.flatMap((term) => this.parcels.get(term) ?? []) : [];
+    // Posti's page says to search for one code at a time
+    const found = searchTerms.length === 1 ? (this.parcels.get(searchTerms[0]!) ?? []) : [];
     const errors: object[] = [];
     const hits = found.map((parcel, i) => this.pick(inLocale(parcel, locale), asked, ["consumerSearchShipments", "hits", i], errors));
     return void answer(200, { data: { consumerSearchShipments: { hits } }, ...(errors.length && { errors }) });

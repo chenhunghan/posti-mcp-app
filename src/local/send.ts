@@ -16,8 +16,11 @@ export const send: Send = (url, headers, body = "") =>
       const chunks: Buffer[] = [];
       let size = 0;
       res.on("data", (chunk: Buffer) => {
-        if ((size += chunk.length) > MOST_BYTES) req.destroy();
-        else chunks.push(chunk);
+        chunks.push(chunk);
+        if ((size += chunk.length) <= MOST_BYTES) return;
+        // First, or what has come so far could still pass for the whole answer
+        fail();
+        req.destroy();
       });
       res.once("end", () =>
         resolve({
