@@ -1,6 +1,6 @@
-# posti-mcp-app
+# posti-mcp-app: an MCP server for Posti parcels in Finland
 
-Ask your own AI assistant about your parcels at Posti in Finland, by tracking code:
+Ask Claude, ChatGPT, Muse or another AI assistant about your parcels at Posti, by tracking code, with a free MCP server that you run yourself. For example:
 
 - Where is this parcel, and when does it come?
 - Is anything ready to pick up? Until when, where, and is it open today?
@@ -11,6 +11,8 @@ Ask your own AI assistant about your parcels at Posti in Finland, by tracking co
 > **Unofficial.** It isn't made by, connected to or approved by Posti.
 
 > **Not tried with a real parcel yet.** Asking Posti's page and getting "nothing found" was seen in December 2026. How a real parcel looks to it is a guess, made from the page itself. Until somebody has tried it, check what matters on [Posti's own page](https://www.posti.fi/en/tracking). [You can help](#what-may-not-work-yet).
+
+**Suomeksi:** Kysy tekoälyavustajaltasi, kuten ChatGPT:ltä tai Claudelta, missä Postin pakettisi on ja milloin sen voi noutaa. Tarvitset vain lähetystunnuksen. Palvelin on maksuton, ja otat sen itse käyttöön omalla Cloudflare-tililläsi tai tietokoneellasi. Epävirallinen: se ei ole Postin tekemä eikä hyväksymä. Sitä ei ole vielä kokeiltu oikealla paketilla. Ohjeet ovat englanniksi.
 
 ## How it asks Posti
 
@@ -119,6 +121,20 @@ Nothing is logged, and nothing is sent anywhere except to Posti and to your assi
 - **You forgot your PIN**: in Cloudflare, open your Worker, then *Settings* → *Variables and Secrets*, and change `OWNER_PIN`.
 
 Never put a tracking code in a public issue: it shows your parcel to anyone.
+
+## Questions and answers
+
+### Is there an MCP server for Posti?
+
+This is one, unofficial. It looks parcels up by tracking code, without a Posti account, and [hasn't been tried with a real parcel yet](#what-may-not-work-yet).
+
+### How do I ask Claude or ChatGPT where my parcel is?
+
+Set this server up, add it to your assistant, and ask *"Where is my parcel?"* with the tracking code. Claude Desktop and Claude Code can use it [on your own computer](#on-your-own-computer). ChatGPT, Muse, and Claude on the web or your phone need it [on Cloudflare](#on-cloudflare).
+
+### Does it tell me when a parcel arrives?
+
+No. It looks when you ask. Posti's own messages and the OmaPosti app tell you by themselves.
 
 ## Development
 

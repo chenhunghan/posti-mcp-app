@@ -46,6 +46,11 @@ Read in the page's own scripts: the names of the fields and of most values, and 
 
 After somebody has run the probe, correct `test/emulator`, the parser and this part. The probe's text itself stays out of the project.
 
+## To be found
+
+- `server.json` is the entry in the official MCP registry, which other lists copy. The job `registry` in the release workflow sends it at each release (GitHub's sign-in, no token). It leads only to the README: the program isn't on npm, and an address in it would look like a hosted server. Once somebody has tried a real parcel, change its description too.
+- `glama.json` lets the owner claim the Glama listing. The README's first lines and questions use the words people search for. Claim nothing there that isn't true.
+
 ## Work
 
 - `npm run check`, `npm test`, `npm run build:local`, `npm run build:check` (the Worker's bundle and its size). `npx playwright install chromium` once.
