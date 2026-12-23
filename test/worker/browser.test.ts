@@ -1,30 +1,21 @@
 /** The whole way in a real browser, as a person goes it. Each page is checked against WCAG 2.2 AA, and on a narrow screen. */
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { WORDS } from "../../src/worker/words.js";
 import { inLocker, LOCKER } from "../emulator/parcels.js";
+import { OFFLINE, wcagProblems } from "../support/browser.js";
 import { call } from "../support/computer.js";
 import { PIN, server } from "../support/server.js";
 import { later } from "../support/setup.js";
 
-const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
-
 let browser: Browser;
-// It finds no other computer than this one, whatever a page or a test does: Playwright lets redirects past its routes
-beforeAll(async () => void (browser = await chromium.launch({ args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"] })));
+beforeAll(async () => void (browser = await chromium.launch(OFFLINE)));
 afterAll(() => browser?.close());
 
 /** The page has this heading, and everyone can use it */
 async function on(page: Page, title: string): Promise<void> {
   await page.getByRole("heading", { level: 1, name: title, exact: true }).waitFor();
-  // Evaluated by the test, so the page's CSP doesn't hold it back
-  await page.evaluate(AXE);
-  const problems = await page.evaluate(async () => {
-    const { axe, document } = globalThis as unknown as { document: unknown; axe: { run(d: unknown, o: object): Promise<{ violations: { id: string; nodes: { html: string }[] }[] }> } };
-    return (await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" ")}`);
-  });
+  const problems = await wcagProblems(page);
   const size = page.viewportSize()!;
   await page.setViewportSize({ width: 320, height: 640 });
   const wide = (await page.evaluate("document.documentElement.scrollWidth")) as number;

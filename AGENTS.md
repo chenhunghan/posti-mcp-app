@@ -60,5 +60,6 @@ After somebody has run the probe, correct `test/emulator`, the parser and this p
 - Tests stay on this computer (`test/support/offline.mjs` for Node.js, `--host-resolver-rules` for the browser), and wait for a result, not for a time.
 - Each rule has a test that fails without it.
 - Pages: one question, few words, Finnish and English, WCAG 2.2 AA.
+- A pressed button says that its answer is on its way (`BUSY_SCRIPT` in `src/worker/html.ts`, on every page with a form). Every form must work without the script.
 - Exact versions in package.json, the newest MCP SDK, few packages.
 - Comments only for a why that isn't obvious. Conventional commits: release-please makes the releases from them.
