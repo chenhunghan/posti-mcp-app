@@ -1,7 +1,7 @@
 /** A person's computer: the built command, with a home folder of its own and an imitated Posti. */
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { join, resolve } from "node:path";
-import { Client } from "@modelcontextprotocol/client";
+import { Client, type ClientOptions } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { FakePosti } from "../emulator/posti.js";
 import { later, temporaryFolder } from "./setup.js";
@@ -32,8 +32,8 @@ export async function computer() {
         child.once("close", (code) => done({ code, stdout, stderr }));
         child.stdin.on("error", () => undefined).end(typed);
       }),
-    async assistant(): Promise<Client> {
-      const client = new Client({ name: "test", version: "1" });
+    async assistant(options?: ClientOptions): Promise<Client> {
+      const client = new Client({ name: "test", version: "1" }, options);
       await client.connect(new StdioClientTransport({ command: process.execPath, args: [COMMAND], env, stderr: "pipe" }));
       later(() => client.close().catch(() => undefined));
       return client;

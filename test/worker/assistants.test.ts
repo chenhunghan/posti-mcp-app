@@ -116,6 +116,17 @@ describe("the same as on a person's own computer", () => {
     for (const h of there.posti.heard) for (const name of ["origin", "referer", "cookie"]) expect(h.headers).not.toHaveProperty(name);
   });
 
+  test("with the newest protocol, and with the one that most assistants still speak", async () => {
+    const [here, there] = [await computer(), await server()];
+    for (const posti of [here.posti, there.posti]) fill(posti);
+    for (const [mode, version] of [["auto", "2026-07-28"], ["legacy", "2025-11-25"]] as const) {
+      for (const client of [await here.assistant({ versionNegotiation: { mode } }), await there.assistant(undefined, { versionNegotiation: { mode } })]) {
+        expect(client.getNegotiatedProtocolVersion()).toBe(version);
+        expect(await call(client, "track", { codes: [LOCKER] })).toContain("Ready for pickup");
+      }
+    }
+  });
+
   test("two assistants share one list, and what they ask at once is asked of Posti once", async () => {
     const at = await server();
     fill(at.posti);
