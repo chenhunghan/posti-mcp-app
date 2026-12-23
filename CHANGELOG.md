@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.0](https://github.com/chenhunghan/posti-mcp-app/compare/posti-mcp-app-v0.1.1...posti-mcp-app-v0.2.0) (2026-12-23)
+
+
+### Features
+
+* show at once that a pressed button's answer is on its way ([#4](https://github.com/chenhunghan/posti-mcp-app/issues/4)) ([3391ec2](https://github.com/chenhunghan/posti-mcp-app/commit/3391ec21e12f31893a42fedab4fce755582a6738))
+
+
+### Bug Fixes
+
+* let assistants use the newest protocol on Cloudflare too ([3391ec2](https://github.com/chenhunghan/posti-mcp-app/commit/3391ec21e12f31893a42fedab4fce755582a6738))
+* tell Muse that access is renewed at the token address too ([3391ec2](https://github.com/chenhunghan/posti-mcp-app/commit/3391ec21e12f31893a42fedab4fce755582a6738))
+
 ## [0.1.1](https://github.com/chenhunghan/posti-mcp-app/compare/posti-mcp-app-v0.1.0...posti-mcp-app-v0.1.1) (2026-12-23)
 
 
