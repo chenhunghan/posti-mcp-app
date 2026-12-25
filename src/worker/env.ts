@@ -14,7 +14,7 @@ export interface Env {
   OAUTH_PROVIDER: OAuthHelpers;
 }
 
-/** Kept, and run, only inside the EU. */
+/** Kept, and run, only inside the EU. Requests to Posti leave from the Worker (relay.ts). */
 function inEu(objects: Env["PARCELS"]): Env["PARCELS"] {
   try {
     return objects.jurisdiction("eu");

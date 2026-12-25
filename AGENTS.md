@@ -30,6 +30,7 @@ On a computer, `src/local`: `index.ts` is the command, one process for each assi
 On Cloudflare, `src/worker`:
 
 - `index.ts`: OAuth, limits, and which page. It passes an assistant's request on to one Durable Object, `object.ts`, which does everything else.
+- `relay.ts`: where requests to Posti leave from: the Worker's `fetch` handler, which `placement` runs in Finland. It doesn't apply to Durable Objects, so the object decides what's asked and when, and has the handler send it. Every call that may ask Posti goes through `visit()`. It's where the visitors are, not a way around a block.
 - `vault.ts`: wrong PINs and disconnected assistants. `keys.ts`: sealing and signing.
 - `words.ts`: every text on the pages, in both languages.
 - `wrangler.jsonc`: people's copies get resource ids written into it. Never rename a binding, the class or the objects "owner" and "keyring", and only add migrations.
@@ -42,7 +43,7 @@ Seen in December 2026, by a person: the two requests that the page makes, with o
 
 Read in the page's own scripts: the names of the fields and of most values, and what the page makes of them. An exception replaces the usual opening hours. A locker's number ends at the slash. With `DELAYED`, the time is the first estimate.
 
-**Not known:** which fields a visitor gets for a real parcel, how they're filled, whether a refused field comes back empty with an error beside it, whether other locales translate the events, and whether Posti answers Cloudflare. So no answer may need more than a status and the events, or even those.
+**Not known:** which fields a visitor gets for a real parcel, how they're filled, whether a refused field comes back empty with an error beside it, whether other locales translate the events, and whether Posti answers Cloudflare, also from Finland. So no answer may need more than a status and the events, or even those.
 
 After somebody has run the probe, correct `test/emulator`, the parser and this part. The probe's text itself stays out of the project.
 
