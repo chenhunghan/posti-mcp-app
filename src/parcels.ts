@@ -79,26 +79,30 @@ export class Parcels {
     this.change((list) => list.map((one) => (one.code === code ? { ...one, ...how(one) } : one)));
   }
 
-  /** What's known about a code without asking. What was heard before it was saved goes into the list, so that it's followed from then on. */
-  private known(code: string): { look?: Look; saved: boolean } {
+  /** What's known about a code, and whether that's good enough not to ask. What was heard before it was saved goes into the list, so that it's followed from then on. */
+  private known(code: string): { look?: Look; saved: boolean; good: boolean } {
     const recent = this.recent.get(code);
     const older = (one: Saved) => one.code === code && recent !== undefined && (one.look?.at ?? 0) < recent.at;
     if (this.saved().some(older)) this.change((list) => list.map((one) => (older(one) ? { ...one, look: recent } : one)));
     const saved = this.saved().find((s) => s.code === code);
-    return { look: saved ? saved.look : recent, saved: saved !== undefined };
+    const look = saved ? saved.look : recent;
+    return { look, saved: saved !== undefined, good: look !== undefined && (this.now() - look.at < FRESH_MS || (saved !== undefined && done(look))) };
+  }
+  private unasked(code: string, problem: string): Result {
+    const { look, good } = this.known(code);
+    return { code, ...(look && { look }), ...(!good && { problem }) };
   }
 
   /** What Posti says about each code, in the same order. */
-  look(codes: string[]): Promise<Result[]> {
-    return this.alone(async () => {
+  async look(codes: string[]): Promise<Result[]> {
+    const ask = async () => {
       const results: Result[] = [];
       let problem = "";
       let problems = 0;
       for (const code of codes) {
-        const { look: known, saved } = this.known(code);
-        const good = known && (this.now() - known.at < FRESH_MS || (saved && done(known)));
+        const { look: known, saved, good } = this.known(code);
         if (good || problems >= MOST_PROBLEMS) {
-          results.push({ code, ...(known && { look: known }), ...(!good && { problem }) });
+          results.push(this.unasked(code, problem));
           continue;
         }
         try {
@@ -107,11 +111,18 @@ export class Parcels {
           if (!(err instanceof Tell)) throw err;
           problem = err.message;
           if (!(err instanceof Withheld)) problems++;
-          results.push({ code, ...(known && { look: known }), problem });
+          results.push(this.unasked(code, problem));
         }
       }
       return results;
-    });
+    };
+    try {
+      return await this.alone(ask);
+    } catch (err) {
+      // It didn't get its turn
+      if (!(err instanceof Tell)) throw err;
+      return codes.map((code) => this.unasked(code, err.message));
+    }
   }
 
   private async ask(code: string, before: Look | undefined): Promise<Look> {

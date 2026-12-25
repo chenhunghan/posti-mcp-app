@@ -1,5 +1,7 @@
+import { join } from "node:path";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { describe, expect, test } from "vitest";
+import { locked } from "../src/local/files.js";
 import { send } from "../src/local/send.js";
 import { FRESH_MS, LEAVES, MOST_SAVED, Parcels } from "../src/parcels.js";
 import { Posti } from "../src/posti/client.js";
@@ -8,17 +10,17 @@ import { LIST_CHARACTERS } from "../src/report.js";
 import { createServer, MOST_CHARACTERS, MOST_CODES } from "../src/server.js";
 import { atServicePoint, base, coming, COMING, CUSTOMS, delivered, DONE, event, inCustoms, inLocker, LOCKER, SERVICE, status } from "./emulator/parcels.js";
 import type { Raw } from "./emulator/posti.js";
-import { fakePosti, later, memory } from "./support/setup.js";
+import { fakePosti, later, memory, temporaryFolder } from "./support/setup.js";
 
 const DAY = 86_400_000;
 
 /** An assistant on Wednesday 23 December 2026 at 17:05 in Finland */
-async function assistant() {
+async function assistant(alone: ConstructorParameters<typeof Parcels>[2] = (run) => run()) {
   const clock = { now: Date.parse("2026-12-23T15:05:00Z") };
   const posti = await fakePosti();
   posti.now = () => clock.now;
   const kept = memory(() => clock.now);
-  const parcels = new Parcels(kept, new Posti(kept, send), (run) => run());
+  const parcels = new Parcels(kept, new Posti(kept, send), alone);
   const stored = () => JSON.stringify(kept.get("parcels") ?? []);
   const [here, there] = InMemoryTransport.createLinkedPair();
   await createServer(parcels).connect(there);
@@ -458,6 +460,26 @@ describe("the person's list", () => {
     posti.parcels.clear();
     clock.now += FRESH_MS;
     expect(await call("my_parcels")).toMatch(/"lamp" \(JJFI64300000000000033\): On its way\n[^]*- Posti doesn't show it any more\. This is the last that was known/);
+  });
+
+  test("while another assistant keeps Posti busy: what was saved is said, and what's known is still told", async () => {
+    const lock = join(temporaryFolder(), "posti.lock");
+    const { clock, call, posti, stored } = await assistant((run) => locked(lock, run, 100));
+    for (const c of [LOCKER, DONE, COMING]) posti.add(c, c === DONE ? delivered() : inLocker(c));
+    for (const c of [LOCKER, DONE]) await call("save_parcel", { code: c });
+    clock.now += FRESH_MS;
+    const asked = posti.searches.length;
+    await locked(lock, async () => {
+      expect(await call("save_parcel", { code: COMING, name: "lamp" })).toMatch(/^Saved\.[^]*"lamp" \(JJFI64300000000000033\): not known now\. Another assistant on this computer has been busy with Posti for a while\. Try again in a minute\.$/);
+      expect(stored()).toContain(COMING);
+      const text = await call("my_parcels");
+      expect(text).toMatch(/Some of this is older: Another assistant on this computer[^]*Pick it up by Tue 29 Dec 2026/);
+      expect(text).toContain("- As of 17:05, 5 min ago");
+      // Nothing more is expected of a delivered one, so that isn't older
+      expect(await call("track", { codes: [DONE] })).not.toMatch(/ERROR|As of|Another assistant/);
+    });
+    expect(posti.searches).toHaveLength(asked);
+    expect(await call("my_parcels")).toContain('"lamp" (JJFI64300000000000033): NEW. Ready for pickup');
   });
 
   test("a name can be changed, and a parcel removed by its name or code", async () => {
