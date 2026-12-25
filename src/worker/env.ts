@@ -33,11 +33,10 @@ const object = (env: Env, name: string) => {
 /** The one that does everything. */
 export const mine = (env: Env) => object(env, "owner");
 
-let keys: Promise<Keys> | undefined;
+/** Never the promise: the request that made it can end first, and then the others would wait for ever */
+let keys: Keys | undefined;
 /** With a key that the server made at first use, and keeps in an object of its own. */
-export function keysOf(env: Env): Promise<Keys> {
-  keys ??= (async () => new Keys(await object(env, "keyring").madeKey()))();
-  keys.catch(() => (keys = undefined));
-  return keys;
+export async function keysOf(env: Env): Promise<Keys> {
+  return (keys ??= new Keys(await object(env, "keyring").madeKey()));
 }
 export const newKey = (): string => randomBytes(32).toString("hex");
