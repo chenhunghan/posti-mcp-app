@@ -2,6 +2,7 @@
 import type { Kept } from "./kept.js";
 import { isObject, type Posti, Withheld } from "./posti/client.js";
 import { isDone, type Parcel, readParcel } from "./posti/parcel.js";
+import { byNeed } from "./report.js";
 import { Tell } from "./tell.js";
 import { daysBetween, inFinland } from "./when.js";
 
@@ -20,6 +21,8 @@ export interface Look {
   at: number;
   parcels: Parcel[];
   found: number;
+  /** What needs the person was put first before the rest was left out. 0.2.0 didn't do that */
+  sorted?: boolean;
   /** Posti left something out, with an error */
   partly?: boolean;
   /** Posti doesn't show it any more: the rest is the last that was known */
@@ -116,7 +119,7 @@ export class Parcels {
     const exact = hits.filter((h) => h["displayId"] === code || (Array.isArray(h["packages"]) && h["packages"].some((p) => isObject(p) && p["trackingNumber"] === code)));
     const right = exact.length ? exact : hits;
     const at = this.now();
-    const look: Look = right.length || !before?.parcels.length ? { at, parcels: right.slice(0, MOST_FOUND).map(readParcel), found: right.length, ...(refused.length && { partly: true }) } : { ...before, at, gone: true };
+    const look: Look = right.length || !before?.parcels.length ? { at, parcels: right.map(readParcel).sort(byNeed).slice(0, MOST_FOUND), found: right.length, ...(right.length > MOST_FOUND && { sorted: true }), ...(refused.length && { partly: true }) } : { ...before, at, gone: true };
     for (const [old, { at: then }] of this.recent) if (at - then > FRESH_MS) this.recent.delete(old);
     this.recent.set(code, look);
     if (this.saved().some((s) => s.code === code)) this.update(code, () => ({ look }));
@@ -143,4 +146,5 @@ export class Parcels {
   }
 }
 
-export const done = (look: Look | undefined): boolean => Boolean(look?.parcels.length) && look!.parcels.every(isDone);
+/** All that a code finds is delivered. Of more than are kept only sorted ones tell that: delivered ones come last */
+export const done = (look: Look | undefined): boolean => Boolean(look?.parcels.length) && look!.parcels.every(isDone) && (look!.sorted || look!.found <= MOST_FOUND);

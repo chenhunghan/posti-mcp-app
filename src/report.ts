@@ -193,18 +193,19 @@ export function block({ code, look, problem }: Result, saved: Pick<Saved, "name"
   return `${title}: Posti finds ${look.found} parcels with it${look.found > look.parcels.length ? `, here are ${look.parcels.length}` : ""}.${list(notes)}${look.parcels.map((p, i) => `\n(${i + 1}) ${statusLine(p)}${list(parcelLines(p, code, how))}`).join("")}`;
 }
 
-/** For the list: what needs the person first, then what's coming, then what's done. */
-export function rank({ look }: Result): [number, string] {
-  const of = (p: Parcel): [number, string] => {
-    if (isReady(p)) return [0, p.pickup?.last ?? "9"];
-    if (toDo(p).length) return [1, ""];
-    if (isDone(p)) return [5, ""];
-    if (p.exception && p.exception !== "NON_TRACKABLE_SHIPMENT") return [2, ""];
-    return ["WAITING", "ORDER_RECEIVED", "RETURN_WAITING", "UNKNOWN"].includes(p.status) ? [4, ""] : [3, p.time?.from ?? "9"];
-  };
-  return look?.parcels.map(of).sort(byRank)[0] ?? [4, "9"];
+/** What needs the person first, then what's coming, then what's done. */
+function need(p: Parcel): [number, string] {
+  if (isReady(p)) return [0, p.pickup?.last ?? "9"];
+  if (toDo(p).length) return [1, ""];
+  if (isDone(p)) return [5, ""];
+  if (p.exception && p.exception !== "NON_TRACKABLE_SHIPMENT") return [2, ""];
+  return ["WAITING", "ORDER_RECEIVED", "RETURN_WAITING", "UNKNOWN"].includes(p.status) ? [4, ""] : [3, p.time?.from ?? "9"];
 }
 const byRank = (a: [number, string], b: [number, string]): number => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
+/** Of two that are equal, the one with the latest event first */
+export const byNeed = (a: Parcel, b: Parcel): number => byRank(need(a), need(b)) || byRank([0, b.events[0]?.at ?? ""], [0, a.events[0]?.at ?? ""]);
+/** For the list: as its most urgent parcel */
+export const rank = ({ look }: Result): [number, string] => look?.parcels.map(need).sort(byRank)[0] ?? [4, "9"];
 
 export function myParcels(results: Result[], saved: Saved[], now: number): string {
   const of = (code: string) => saved.find((s) => s.code === code);

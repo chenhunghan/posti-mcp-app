@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { send } from "../src/local/send.js";
 import { FRESH_MS, LEAVES, MOST_SAVED, Parcels } from "../src/parcels.js";
 import { Posti } from "../src/posti/client.js";
+import { readParcel } from "../src/posti/parcel.js";
 import { LIST_CHARACTERS } from "../src/report.js";
 import { createServer, MOST_CHARACTERS, MOST_CODES } from "../src/server.js";
 import { atServicePoint, base, coming, COMING, CUSTOMS, delivered, DONE, event, inCustoms, inLocker, LOCKER, SERVICE, status } from "./emulator/parcels.js";
@@ -28,9 +29,11 @@ async function assistant() {
     const { content, isError } = (await client.callTool({ name: `posti_${name}`, arguments: args })) as { content: { text: string }[]; isError?: boolean };
     return `${isError ? "ERROR " : ""}${content.map((c) => c.text).join("\n")}`;
   };
-  return { clock, posti, client, call, stored, track: (...codes: string[]) => call("track", { codes }) };
+  return { clock, posti, kept, client, call, stored, track: (...codes: string[]) => call("track", { codes }) };
 }
 const code = (n: number) => `JJFI6430000000001${String(n).padStart(4, "0")}`;
+/** Not a parcel's own code, so it can find several */
+const ORDER = "ORDER123456789";
 
 describe("one parcel", () => {
   test("in a locker: until when, where, when it's open, and how to get it", async () => {
@@ -355,6 +358,50 @@ describe("the person's list", () => {
     posti.instead = () => undefined;
     clock.now += FRESH_MS;
     expect(await call("my_parcels")).toContain("NEW. Ready for pickup");
+  });
+
+  test("a code that finds many parcels: the ones that need the person are shown and counted, wherever Posti puts them", async () => {
+    const on = (last: string, c: string): Raw => ({ ...inLocker(c), pickupPoint: { ...(inLocker()["pickupPoint"] as Raw), lastCollectionDate: last } });
+    for (const [others, needs, first] of [
+      [[delivered(code(1)), delivered(code(2)), delivered(code(3))], on("2026-12-29", LOCKER), "Ready for pickup\n- Pick it up by Tue 29 Dec 2026"],
+      [[coming(code(1)), coming(code(2)), coming(code(3))], inCustoms(), "On its way, waits for customs clearance\n- To do: clear customs"],
+      [[on("2026-12-31", code(1)), on("2026-12-30", code(2)), on("2026-12-30", code(3))], on("2026-12-24", LOCKER), "Ready for pickup\n- Pick it up by Thu 24 Dec 2026"],
+    ] as const) {
+      const { call, posti } = await assistant();
+      posti.add(ORDER, ...others, needs);
+      await call("save_parcel", { code: ORDER });
+      const text = await call("my_parcels");
+      expect(text).toContain("1 saved parcel, 1 needs the person to do something");
+      expect(text).toContain(`Posti finds 4 parcels with it, here are 3.\n(1) ${first}`);
+    }
+  });
+
+  test("a code that finds many parcels is asked about and stays until the last one is delivered", async () => {
+    const { clock, call, posti, stored } = await assistant();
+    const others = [delivered(code(1)), delivered(code(2)), delivered(code(3))];
+    posti.add(ORDER, ...others, coming(LOCKER));
+    await call("save_parcel", { code: ORDER });
+    clock.now += 20 * DAY;
+    posti.add(ORDER, ...others, inLocker());
+    expect(await call("my_parcels")).toMatch(/1 needs the person[^]*\(1\) Ready for pickup/);
+    clock.now += DAY;
+    posti.add(ORDER, ...others, delivered(LOCKER, new Date(clock.now).toISOString()));
+    expect(await call("my_parcels")).toContain("(3) Delivered");
+    const before = posti.searches.length;
+    clock.now += LEAVES.done * DAY;
+    expect(await call("my_parcels")).toContain("(3) Delivered");
+    expect(posti.searches.length).toBe(before);
+    clock.now += DAY;
+    await call("my_parcels");
+    expect(stored()).toBe("[]");
+  });
+
+  test("a code that finds many, as 0.2.0 kept it: the first three were delivered, but another can wait", async () => {
+    const { clock, call, kept, posti } = await assistant();
+    const others = [delivered(code(1)), delivered(code(2)), delivered(code(3))];
+    kept.put("parcels", [{ code: ORDER, name: "order", added: clock.now - DAY, look: { at: clock.now - DAY, parcels: others.map(readParcel), found: 4 }, seen: { at: clock.now - DAY, status: "DELIVERED", event: "2026-12-21 16:30:00" } }]);
+    posti.add(ORDER, ...others, inLocker());
+    expect(await call("my_parcels")).toMatch(/1 needs the person[^]*"order"[^]*Pick it up by Tue 29 Dec 2026/);
   });
 
   test("delivered ones aren't asked about again, and leave after a while", async () => {
