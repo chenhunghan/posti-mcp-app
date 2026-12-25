@@ -64,7 +64,8 @@ async function main(command: string | undefined): Promise<void> {
       return runServer();
     case "reset": {
       const folder = openFolder();
-      clear(join(folder, FILE));
+      // An answer that's still on its way would be written after it
+      await locked(join(folder, "posti.lock"), async () => clear(join(folder, FILE)));
       say(`Everything saved is deleted from ${folder}.`);
       break;
     }

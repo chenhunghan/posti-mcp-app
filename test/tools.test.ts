@@ -453,6 +453,9 @@ describe("the person's list", () => {
     expect(await first()).toBe("3 saved parcels, 2 need the person to do something, first in this list.");
     posti.add(LOCKER, coming(LOCKER)).add(SERVICE, delivered(SERVICE));
     expect(await first()).toBe("3 saved parcels, none need the person to do something.");
+    // A status that's new to this program can need them as well
+    posti.add(COMING, { ...coming(), status: status("HELD_SOMEWHERE") });
+    expect(await first()).toBe("3 saved parcels, none known to need the person to do something, 1 not known now.");
   });
 
   test("says what's new since the person last asked, once", async () => {
@@ -568,6 +571,25 @@ describe("the person's list", () => {
       expect(await call("my_parcels")).toMatch(/NEW\. Posti finds 2 parcels with it\.\n\(1\) Ready for pickup\n/);
       expect(await call("my_parcels")).not.toContain("NEW");
     }
+  });
+
+  test("a code that finds two parcels: news of one is new, also when the other had a later event", async () => {
+    const { clock, call, posti, kept } = await assistant();
+    const sorted = event("2026-12-23T08:00:00.000Z", "Sorted");
+    const left = event("2026-12-23T09:00:00.000Z", "Left the sorting centre");
+    const later = { ...coming(LOCKER), events: [event("2026-12-23T14:00:00.000Z", "In the van")] };
+    const next = () => ((clock.now += FRESH_MS), call("my_parcels"));
+    posti.add(ORDER, { ...coming(), events: [sorted] }, later);
+    await call("save_parcel", { code: ORDER });
+    expect(await next()).not.toMatch(/NEW|New:/);
+    posti.add(ORDER, { ...coming(), events: [left, sorted] }, later);
+    const news = await next();
+    expect(news).toContain(": NEW. Posti finds 2 parcels");
+    expect(news.match(/- New: .*/g)).toEqual(['- New: Wed 23 Dec 2026 11:00: "Left the sorting centre"']);
+    expect(await next()).not.toMatch(/NEW|New:/);
+    // 0.2.0 kept only the last event of all
+    kept.put("parcels", kept.get<{ seen: { events?: unknown } }[]>("parcels")!.map((one) => ({ ...one, seen: { ...one.seen, events: undefined } })));
+    expect(await next()).not.toMatch(/NEW|New:/);
   });
 
   test("giving a saved one a new name says its news as new, and then it's told", async () => {

@@ -28,13 +28,20 @@ export interface Look {
   /** Posti doesn't show it any more: the rest is the last that was known */
   gone?: boolean;
 }
+interface Seen {
+  at: number;
+  status?: string;
+  event?: string;
+  /** The last event of each parcel, by Posti's code for it. 0.2.0 kept only the last of all */
+  events?: [id: string, at: string][];
+}
 export interface Saved {
   code: string;
   name?: string;
   added: number;
   look?: Look;
   /** What the person was last told */
-  seen?: { at: number; status?: string; event?: string };
+  seen?: Seen;
 }
 export interface Result {
   code: string;
@@ -44,7 +51,7 @@ export interface Result {
 }
 
 export class Parcels {
-  /** Codes that aren't saved stay in memory only */
+  /** Codes that aren't saved stay in memory only, and saved ones in the list only, so that a reset deletes them here too */
   private recent = new Map<string, Look>();
 
   constructor(
@@ -87,6 +94,7 @@ export class Parcels {
     const older = (one: Saved) => one.code === code && recent !== undefined && (one.look?.at ?? 0) < recent.at;
     if (this.saved().some(older)) this.change((list) => list.map((one) => (older(one) ? { ...one, look: recent } : one)));
     const saved = this.saved().find((s) => s.code === code);
+    if (saved) this.recent.delete(code);
     const look = saved ? saved.look : recent;
     return { look, saved: saved !== undefined, good: look !== undefined && (this.now() - look.at < FRESH_MS || (saved !== undefined && done(look))) };
   }
@@ -135,8 +143,8 @@ export class Parcels {
     const at = this.now();
     const look: Look = right.length || !before?.parcels.length ? { at, parcels: right.map(readParcel).sort(byNeed).slice(0, MOST_FOUND), found: right.length, ...(right.length > MOST_FOUND && { sorted: true }), ...(refused.length && { partly: true }) } : { ...before, at, gone: true };
     for (const [old, { at: then }] of this.recent) if (at - then > FRESH_MS) this.recent.delete(old);
-    this.recent.set(code, look);
     if (this.saved().some((s) => s.code === code)) this.update(code, () => ({ look }));
+    else this.recent.set(code, look);
     return look;
   }
 
@@ -156,7 +164,7 @@ export class Parcels {
     this.change((list) =>
       list.map((s) => {
         const shown = results.find((r) => r.code === s.code);
-        return shown ? { ...s, seen: { at: this.now(), ...state(shown.look) } } : s;
+        return shown ? { ...s, seen: { at: this.now(), ...state(shown.look), events: shown.look?.parcels.map((p) => [p.id ?? "", p.events[0]?.at ?? ""]) } } : s;
       }),
     );
   }
@@ -165,11 +173,14 @@ export class Parcels {
   }
 }
 
-/** What tells whether there's news: the status of each parcel, and the last event of any */
+/** The status of each parcel, and the last event of any */
 export const state = (look: Look | undefined): { status?: string; event?: string } => ({
   status: look?.parcels.map((p) => p.status).sort().join() || undefined,
   event: look?.parcels.flatMap((p) => p.events[0]?.at ?? []).sort().at(-1),
 });
+
+/** The last event of a parcel that the person was told */
+export const lastTold = (seen: Seen, { id = "" }: Parcel): string => seen.events?.find(([one]) => one === id)?.[1] ?? seen.event ?? "";
 
 /** All that a code finds is delivered. Of more than are kept only sorted ones tell that: delivered ones come last */
 export const done = (look: Look | undefined): boolean => Boolean(look?.parcels.length) && look!.parcels.every(isDone) && (look!.sorted || look!.found <= MOST_FOUND);

@@ -1,6 +1,6 @@
 /** The texts of the answers. What Posti or a sender wrote is in quotes. */
 import type { Look, Result, Saved } from "./parcels.js";
-import { done, LEAVES, state } from "./parcels.js";
+import { done, lastTold, LEAVES, state } from "./parcels.js";
 import { pageOf } from "./posti/code.js";
 import { type Event, type Hours, isDone, isReady, type Parcel, type Pickup } from "./posti/parcel.js";
 import * as words from "./posti/words.js";
@@ -166,7 +166,7 @@ function parcelLines(p: Parcel, code: string, { now, history, seen }: How): stri
   if (p.title) lines.push(`Posti's name for it: ${quote(p.title)}`);
   if (p.id && p.id !== code) lines.push(`Posti's own code for it: ${p.id}`);
   if (p.packages.length > 1) lines.push(`${p.packages.length} packages`);
-  const news = seen ? p.events.filter((e) => (e.at ?? "") > (seen.event ?? "")) : [];
+  const news = seen ? p.events.filter((e) => (e.at ?? "") > lastTold(seen, p)) : [];
   if (history) lines.push(p.events.length ? `Events, newest first:${p.events.slice(0, MOST_EVENTS).map((e) => `\n  ${eventLine(e)}`).join("")}${p.events.length > MOST_EVENTS ? `\n  and ${p.events.length - MOST_EVENTS} older ones` : ""}` : "Posti shows no events");
   else if (news.length > 1) lines.push(`New: ${news.slice(0, 3).map(eventLine).join("; ")}${news.length > 3 ? `; and ${news.length - 3} more` : ""}`);
   else if (p.events[0]) lines.push(`${news.length ? "New" : "Latest"}: ${eventLine(p.events[0])}`);
@@ -202,8 +202,7 @@ export function block({ code, look, problem }: Result, saved: Pick<Saved, "name"
   const list = (lines: string[]) => lines.map((l) => `\n- ${l}`).join("");
   if (!look.parcels.length) return `${title}: ${NOT_FOUND}${list(notes)}`;
   const seen = saved?.seen;
-  const { status, event = "" } = state(look);
-  const start = `${title}: ${seen && (seen.status !== status || event > (seen.event ?? "")) ? "NEW. " : ""}`;
+  const start = `${title}: ${seen && (seen.status !== state(look).status || look.parcels.some((p) => (p.events[0]?.at ?? "") > lastTold(seen, p))) ? "NEW. " : ""}`;
   if (look.parcels.length === 1) return `${start}${statusLine(look.parcels[0]!)}${list([...parcelLines(look.parcels[0]!, code, { ...how, seen }), ...notes])}`;
   return `${start}Posti finds ${look.found} parcels with it${look.found > look.parcels.length ? `, here are ${look.parcels.length}` : ""}.${list(notes)}${look.parcels.map((p, i) => `\n(${i + 1}) ${statusLine(p)}${list(parcelLines(p, code, { ...how, seen }))}`).join("")}`;
 }
@@ -227,8 +226,8 @@ export function myParcels(results: Result[], saved: Saved[], now: number): { tex
   const of = (code: string) => saved.find((s) => s.code === code);
   const sorted = results.map((r) => ({ r, at: rank(r) })).sort((a, b) => byRank(a.at, b.at));
   const waiting = sorted.filter(({ at }) => at[0] < 2).length;
-  // Without an answer, a parcel or a status
-  const unknown = sorted.filter(({ r: { look }, at }) => at[0] >= 2 && (!look?.parcels.length || look.parcels.some((p) => p.status === "UNKNOWN"))).length;
+  // Without an answer, a parcel or a status that's understood
+  const unknown = sorted.filter(({ r: { look }, at }) => at[0] >= 2 && (!look?.parcels.length || look.parcels.some((p) => p.status === "UNKNOWN" || !Object.hasOwn(words.STATUS, p.status)))).length;
   let left = LIST_CHARACTERS;
   let short = false;
   const shown: Result[] = [];
