@@ -66,7 +66,8 @@ export class Parcels {
   private current(): Saved[] {
     const today = inFinland(this.now());
     return this.all().filter(({ look, added }) => {
-      const last = state(look).event ?? "";
+      // Without an event: a delivered one isn't asked about again, so its answer is from when that was first seen
+      const last = state(look).event ?? (look && done(look) ? inFinland(look.at) : "");
       const from = last > inFinland(added) ? last : inFinland(added);
       return daysBetween(from, today) <= (done(look) ? LEAVES.done : LEAVES.silent);
     });

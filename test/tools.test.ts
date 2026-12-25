@@ -457,6 +457,20 @@ describe("the person's list", () => {
     expect(stored()).toBe("[]");
   });
 
+  test("a delivered one that Posti shows no events for leaves 14 days after it was first seen as delivered", async () => {
+    const { clock, call, posti, stored } = await assistant();
+    posti.add(COMING, { ...coming(), events: null });
+    await call("save_parcel", { code: COMING, name: "lamp" });
+    clock.now += (LEAVES.done + 2) * DAY;
+    posti.add(COMING, { ...delivered(COMING), events: null });
+    expect(await call("my_parcels")).toMatch(/NEW\. Delivered[^]*Delivered ones leave this list after 14 days/);
+    clock.now += LEAVES.done * DAY;
+    expect(await call("my_parcels")).toContain('"lamp" (JJFI64300000000000033): Delivered');
+    clock.now += DAY;
+    await call("my_parcels");
+    expect(stored()).toBe("[]");
+  });
+
   test("one that nobody hears of leaves too, and one that's moving stays", async () => {
     const { clock, call, posti } = await assistant();
     posti.add(COMING, coming());
