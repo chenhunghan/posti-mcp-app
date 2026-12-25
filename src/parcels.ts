@@ -76,6 +76,15 @@ export class Parcels {
     this.change((list) => list.map((one) => (one.code === code ? { ...one, ...how(one) } : one)));
   }
 
+  /** What's known about a code without asking. What was heard before it was saved goes into the list, so that it's followed from then on. */
+  private known(code: string): { look?: Look; saved: boolean } {
+    const recent = this.recent.get(code);
+    const older = (one: Saved) => one.code === code && recent !== undefined && (one.look?.at ?? 0) < recent.at;
+    if (this.saved().some(older)) this.change((list) => list.map((one) => (older(one) ? { ...one, look: recent } : one)));
+    const saved = this.saved().find((s) => s.code === code);
+    return { look: saved ? saved.look : recent, saved: saved !== undefined };
+  }
+
   /** What Posti says about each code, in the same order. */
   look(codes: string[]): Promise<Result[]> {
     return this.alone(async () => {
@@ -83,16 +92,14 @@ export class Parcels {
       let problem = "";
       let problems = 0;
       for (const code of codes) {
-        const saved = this.saved().find((s) => s.code === code)?.look;
-        const recent = this.recent.get(code);
-        const known = saved && saved.at >= (recent?.at ?? 0) ? saved : recent;
-        const good = known && (this.now() - known.at < FRESH_MS || (known === saved && done(known)));
+        const { look: known, saved } = this.known(code);
+        const good = known && (this.now() - known.at < FRESH_MS || (saved && done(known)));
         if (good || problems >= MOST_PROBLEMS) {
           results.push({ code, ...(known && { look: known }), ...(!good && { problem }) });
           continue;
         }
         try {
-          results.push({ code, look: await this.ask(code, saved) });
+          results.push({ code, look: await this.ask(code, saved ? known : undefined) });
         } catch (err) {
           if (!(err instanceof Tell)) throw err;
           problem = err.message;
@@ -129,7 +136,7 @@ export class Parcels {
   }
   /** Notes what the person has been told, so that the next answer can say what's new. */
   told(codes: string[]): void {
-    this.change((list) => list.map((s) => (codes.includes(s.code) && s.look ? { ...s, seen: { at: this.now(), status: s.look.parcels[0]?.status, event: s.look.parcels[0]?.events[0]?.at } } : s)));
+    this.change((list) => list.map((s) => (codes.includes(s.code) ? { ...s, seen: { at: this.now(), status: s.look?.parcels[0]?.status, event: s.look?.parcels[0]?.events[0]?.at } } : s)));
   }
   remove(code: string): void {
     this.change((list) => list.filter((s) => s.code !== code));

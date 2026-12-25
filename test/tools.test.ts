@@ -324,6 +324,39 @@ describe("the person's list", () => {
     expect(await call("my_parcels")).not.toMatch(/NEW|New:/);
   });
 
+  test("one that was looked up before it was saved is followed like any other", async () => {
+    const { clock, call, posti, track } = await assistant();
+    posti.add(LOCKER, coming(LOCKER));
+    await track(LOCKER);
+    expect(await call("save_parcel", { code: LOCKER, name: "shoes" })).toMatch(/^Saved\.[^]*On its way/);
+    expect(posti.searches).toHaveLength(1);
+    posti.add(LOCKER, inLocker());
+    clock.now += FRESH_MS;
+    expect(await call("my_parcels")).toMatch(/NEW\. Ready for pickup\n[^]*- New: Wed 23 Dec 2026 14:02/);
+  });
+
+  test("the last pickup day isn't forgotten when Posti stops showing a parcel, or has a problem with it, right after it was looked up and saved", async () => {
+    for (const instead of [undefined, { status: 500 }]) {
+      const { clock, call, posti, track } = await assistant();
+      posti.add(LOCKER, inLocker());
+      await track(LOCKER);
+      await call("save_parcel", { code: LOCKER, name: "shoes" });
+      posti.parcels.clear();
+      posti.instead = () => instead;
+      clock.now += FRESH_MS;
+      expect(await call("my_parcels")).toMatch(/1 needs the person to do something[^]*Pick it up by Tue 29 Dec 2026/);
+    }
+  });
+
+  test("one that was saved while Posti had a problem: the first that's heard of it is new", async () => {
+    const { clock, call, posti } = await assistant();
+    posti.add(LOCKER, inLocker()).instead = () => ({ status: 500 });
+    expect(await call("save_parcel", { code: LOCKER })).toMatch(/^Saved\.[^]*not known now\. Posti's tracking has a problem/);
+    posti.instead = () => undefined;
+    clock.now += FRESH_MS;
+    expect(await call("my_parcels")).toContain("NEW. Ready for pickup");
+  });
+
   test("delivered ones aren't asked about again, and leave after a while", async () => {
     const { clock, call, posti, stored } = await assistant();
     posti.add(DONE, delivered());
