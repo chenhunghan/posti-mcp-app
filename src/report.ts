@@ -72,7 +72,7 @@ function toDo(p: Parcel): string[] {
   const action = p.action && words.TO_DO[p.action];
   if (has("UNDECLARED") && has("NON_IOSS", "IOSS_NOT_OK") && !has("ABROAD")) things.push(words.TO_DO["CLEAR_CUSTOMS"]!);
   if (has("NON_IOSS") && has("HANDLING_FEE_NOT_PAID") && !has("ABROAD")) things.push(`${words.TO_DO["PAY_HANDLING_FEE"]!}, if Posti asks for one`);
-  for (const { type, amount } of p.unpaid) things.push(`pay ${amount ? `${amount}, ` : ""}${say(words.PAYMENT, type)}${type === "COD" && p.pickup?.payThere ? " (also possible at the pickup point)" : ""}`);
+  for (const { type, amount, unsure } of p.unpaid) things.push(`pay ${amount ? `${amount}, ` : ""}${say(words.PAYMENT, type)}${type === "COD" && p.pickup?.payThere ? " (also possible at the pickup point)" : ""}${unsure ? ", unless it's paid already: Posti didn't say" : ""}`);
   const said = (p.action === "PAY_CASH_ON_DELIVERY" && p.unpaid.some((u) => u.type === "COD")) || (p.action === "PAY_SMALL_ACCESSORIES" && p.unpaid.some((u) => u.type === "SMALL_ACCESSORIES"));
   if (action && !said && !things.some((t) => t.startsWith(action))) things.push(action);
   return things;

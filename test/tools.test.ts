@@ -225,6 +225,19 @@ ${SERVICE}: Posti gives no status for it
     expect(text).not.toMatch(/Getting it|undefined|null/);
   });
 
+  test("a payment that Posti doesn't say is paid or not: that's said, and nothing when it's paid", async () => {
+    const { clock, posti, track } = await assistant();
+    const paid = (more: Raw): Raw => ({ ...atServicePoint(), callToAction: null, payments: [{ type: "COD", amount: 25.9, currency: "EUR", ...more }] });
+    posti.add(SERVICE, paid({ paid: false }));
+    expect(await track(SERVICE)).toContain("- To do: pay 25.90 EUR, cash on delivery (also possible at the pickup point). Only");
+    clock.now += FRESH_MS;
+    posti.add(SERVICE, paid({ paid: true }));
+    expect(await track(SERVICE)).not.toContain("To do");
+    clock.now += FRESH_MS;
+    posti.withheld.add("paid");
+    expect(await track(SERVICE)).toContain("- To do: pay 25.90 EUR, cash on delivery (also possible at the pickup point), unless it's paid already: Posti didn't say. Only");
+  });
+
   test("each field alone can be missing, and nothing is made up in its place", async () => {
     const full = { ...atServicePoint(), delivery: coming()["delivery"], status: status("READY_FOR_PICKUP", ["UNDECLARED"], "PICKUP_POINT_DELAYED") };
     const paths = (value: Raw, at: string[] = []): string[][] => Object.entries(value).flatMap(([k, v]) => [[...at, k], ...(v && typeof v === "object" && !Array.isArray(v) ? paths(v as Raw, [...at, k]) : [])]);

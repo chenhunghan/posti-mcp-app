@@ -51,7 +51,8 @@ export interface Parcel {
   restrictions: string[];
   time?: { type: string; from: string; to?: string };
   pickup?: Pickup;
-  unpaid: { type: string; amount?: string }[];
+  /** `unsure`: Posti didn't say whether it's paid */
+  unpaid: { type: string; amount?: string; unsure?: boolean }[];
   action?: string;
   /** Newest first */
   events: Event[];
@@ -146,7 +147,7 @@ export function readParcel(hit: Json): Parcel {
       const p = read.object(one);
       if (p["paid"] === true) return [];
       const amount = p["amount"] === null || p["amount"] === "" ? NaN : Number(p["amount"]);
-      return [only({ type: read.name(p["type"], words.PAYMENT) ?? "UNKNOWN", amount: Number.isFinite(amount) ? `${amount.toFixed(2)} ${read.text(p["currency"], 5) ?? ""}`.trim() : undefined })];
+      return [only({ type: read.name(p["type"], words.PAYMENT) ?? "UNKNOWN", amount: Number.isFinite(amount) ? `${amount.toFixed(2)} ${read.text(p["currency"], 5) ?? ""}`.trim() : undefined, unsure: p["paid"] === false ? undefined : true })];
     }),
     action: read.name(read.object(hit["callToAction"])["type"], words.TO_DO),
     events,
