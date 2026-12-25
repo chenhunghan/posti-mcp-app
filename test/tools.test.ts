@@ -307,6 +307,34 @@ describe("asking little", () => {
     expect(posti.heard.length - before).toBe(2);
   });
 
+  test("a few codes that Posti answers strangely don't keep the later ones from being asked", async () => {
+    const { clock, call, posti } = await assistant();
+    const codes = [LOCKER, COMING, CUSTOMS, SERVICE, DONE];
+    for (const c of codes) await call("save_parcel", { code: c }), posti.add(c, inLocker(c));
+    const answers = (odd: Record<string, object>) => (posti.instead = (h) => odd[h.variables.searchTerms?.[0] ?? ""]);
+    const list = async () => ((clock.now += FRESH_MS), (await call("my_parcels")).match(/Ready for pickup/g)?.length);
+    // Two in a row whose answers aren't understood
+    answers({ [LOCKER]: { body: '{"data":{"consumerSearchShipments":null}}' }, [COMING]: { status: 400 } });
+    expect(await list()).toBe(3);
+    // Two with a problem, and one that works between them
+    answers({ [LOCKER]: { status: 500 }, [CUSTOMS]: { status: 500 } });
+    const before = posti.asked.length;
+    await list();
+    expect(posti.asked.slice(before)).toEqual(codes);
+  });
+
+  test("without a visitor's pass that's understood, it stops soon", async () => {
+    const { clock, call, posti } = await assistant();
+    for (const c of [LOCKER, COMING, CUSTOMS, SERVICE]) await call("save_parcel", { code: c });
+    clock.now += 60 * 60_000;
+    for (const answer of [{ status: 400 }, { body: "<html>" }, { body: "{}" }]) {
+      posti.instead = () => answer;
+      const before = posti.heard.length;
+      await call("my_parcels");
+      expect(posti.heard.length - before).toBe(2);
+    }
+  });
+
   test("after a refusal nothing more is asked, and what was known is still told", async () => {
     const { clock, call, posti } = await assistant();
     for (const [n, c] of [LOCKER, COMING, CUSTOMS].entries()) await call("save_parcel", { code: c, name: `parcel ${n}` }), posti.add(c, inLocker(c));

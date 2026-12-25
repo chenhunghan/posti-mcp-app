@@ -1,6 +1,6 @@
 /** The person's own list, and looking codes up. Posti is asked only while someone is waiting for the answer. */
 import type { Kept } from "./kept.js";
-import { isObject, type Posti, Withheld } from "./posti/client.js";
+import { isObject, type Posti, Unexpected, Withheld } from "./posti/client.js";
 import { isDone, type Parcel, readParcel } from "./posti/parcel.js";
 import { byNeed } from "./report.js";
 import { Tell } from "./tell.js";
@@ -109,10 +109,11 @@ export class Parcels {
         }
         try {
           results.push({ code, look: await this.ask(code, saved ? known : undefined) });
+          problems = 0;
         } catch (err) {
           if (!(err instanceof Tell)) throw err;
           problem = err.message;
-          if (!(err instanceof Withheld)) problems++;
+          problems = err instanceof Withheld || (err instanceof Unexpected && err.forCode) ? 0 : problems + 1;
           results.push(this.unasked(code, problem));
         }
       }

@@ -60,7 +60,11 @@ interface Pass {
 
 /** Posti's answer wasn't what this program knows. `got` holds only kinds of things, never what they say. */
 export class Unexpected extends Tell {
-  constructor(readonly got: string) {
+  constructor(
+    readonly got: string,
+    /** It came for a code. Another one's can be right */
+    readonly forCode: boolean,
+  ) {
     super(`Posti answered in a way this program doesn't understand (${got}). Its tracking page may have changed. Nothing was guessed. The person can look at Posti's own page.`);
   }
 }
@@ -113,15 +117,15 @@ export class Posti {
       answer = await ask();
       if (answer.status === 401) this.refuse(403, answer);
     }
-    return hitsOf(json(answer, "the search"));
+    return hitsOf(json(answer, "the search", true));
   }
 
   private async newPass(): Promise<Pass> {
-    const found = json(await this.ask("pass", PASS_URL, {}), "a visitor's pass");
+    const found = json(await this.ask("pass", PASS_URL, {}), "a visitor's pass", false);
     const roles = isObject(found) && Array.isArray(found["role_tokens"]) ? found["role_tokens"].filter(isObject) : [];
     const role = (roles.find((r) => r["type"] === "anonymous") ?? roles[0])?.["token"];
     const id = isObject(found) ? found["id_token"] : undefined;
-    if (typeof role !== "string" || typeof id !== "string") throw new Unexpected("no visitor's pass");
+    if (typeof role !== "string" || typeof id !== "string") throw new Unexpected("no visitor's pass", false);
     const pass = { id, role };
     this.kept.put("pass", pass, Math.max(0, Math.min(endOf(id), endOf(role)) - MARGIN_MS - this.kept.now()));
     return pass;
@@ -150,20 +154,20 @@ export class Posti {
   }
 }
 
-function json({ status, body }: Answer, what: string): unknown {
+function json({ status, body }: Answer, what: string, forCode: boolean): unknown {
   if (status >= 500) throw new Tell(`Posti's tracking has a problem (status ${status}). Try again later.`);
-  if (status !== 200 && status !== 201) throw new Unexpected(`status ${status} for ${what}`);
+  if (status !== 200 && status !== 201) throw new Unexpected(`status ${status} for ${what}`, forCode);
   try {
     return JSON.parse(body) as unknown;
   } catch {
-    throw new Unexpected(`no JSON for ${what}`);
+    throw new Unexpected(`no JSON for ${what}`, forCode);
   }
 }
 
 /** A part that Posti refuses comes back empty, with an error that names it. Neither no list nor an empty one with an error is "nothing found". */
 function hitsOf(answer: unknown): Hits {
   const found = isObject(answer) && isObject(answer["data"]) ? answer["data"]["consumerSearchShipments"] : undefined;
-  if (!isObject(found) || !Array.isArray(found["hits"])) throw new Unexpected("no list of parcels");
+  if (!isObject(found) || !Array.isArray(found["hits"])) throw new Unexpected("no list of parcels", true);
   const errors = isObject(answer) && Array.isArray(answer["errors"]) ? answer["errors"].filter(isObject) : [];
   const hits = found["hits"].filter(isObject);
   if (!hits.length && (errors.length || found["hits"].length)) throw new Withheld();
