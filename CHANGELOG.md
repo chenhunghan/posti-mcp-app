@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/chenhunghan/posti-mcp-app/compare/posti-mcp-app-v0.4.0...posti-mcp-app-v0.4.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* a refusal counts as soon as it begins, also when the rest is lost ([#12](https://github.com/chenhunghan/posti-mcp-app/issues/12)) ([53246b4](https://github.com/chenhunghan/posti-mcp-app/commit/53246b4bec02f684d77a05075ad2a737ef79a45b))
+
 ## [0.4.0](https://github.com/chenhunghan/posti-mcp-app/compare/posti-mcp-app-v0.3.1...posti-mcp-app-v0.4.0) (2026-12-25)
 
 
