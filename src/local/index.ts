@@ -2,7 +2,6 @@
  * The command. Without a word after it, it's an MCP server on stdio for the
  * assistant that started it. The others are for the person, in a terminal.
  */
-import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
@@ -14,7 +13,7 @@ import { tidy } from "../posti/code.js";
 import { probe } from "../probe.js";
 import { createServer } from "../server.js";
 import { Tell } from "../tell.js";
-import { locked, openFolder, openKept } from "./files.js";
+import { clear, locked, openFolder, openKept } from "./files.js";
 import { send } from "./send.js";
 
 const HELP = `${packageJson.name} ${packageJson.version}, not made by Posti
@@ -65,7 +64,8 @@ async function main(command: string | undefined): Promise<void> {
       return runServer();
     case "reset": {
       const folder = openFolder();
-      for (const file of [FILE, `${FILE}-journal`]) rmSync(join(folder, file), { force: true });
+      // An answer that's still on its way would be written after it
+      await locked(join(folder, "posti.lock"), async () => clear(join(folder, FILE)));
       say(`Everything saved is deleted from ${folder}.`);
       break;
     }

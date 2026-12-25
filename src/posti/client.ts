@@ -7,7 +7,7 @@
 import packageJson from "../../package.json" with { type: "json" };
 import type { Kept } from "../kept.js";
 import { Tell } from "../tell.js";
-import { clock } from "../when.js";
+import { clockAndDay } from "../when.js";
 import { type Answer, NoAnswer, type Send } from "./send.js";
 
 export const PASS_URL = "https://auth-service.posti.fi/api/v1/anonymous_token";
@@ -60,7 +60,11 @@ interface Pass {
 
 /** Posti's answer wasn't what this program knows. `got` holds only kinds of things, never what they say. */
 export class Unexpected extends Tell {
-  constructor(readonly got: string) {
+  constructor(
+    readonly got: string,
+    /** It came for a code. Another one's can be right */
+    readonly forCode: boolean,
+  ) {
     super(`Posti answered in a way this program doesn't understand (${got}). Its tracking page may have changed. Nothing was guessed. The person can look at Posti's own page.`);
   }
 }
@@ -87,7 +91,7 @@ export class Posti {
   /** Why nothing is asked of Posti now, if so. */
   paused(): string | undefined {
     const until = this.kept.get<number>("paused");
-    return until === undefined ? undefined : `Posti turned this program's requests away, so it leaves Posti alone until ${clock(until)}, Finnish time. Asking again before that doesn't help. Posti's own page may still work.`;
+    return until === undefined ? undefined : `Posti turned this program's requests away, so it leaves Posti alone until ${clockAndDay(until, this.kept.now())}, Finnish time. Asking again before that doesn't help. Posti's own page may still work.`;
   }
 
   /**
@@ -99,7 +103,7 @@ export class Posti {
     const paused = this.paused();
     if (paused) throw new Tell(paused);
     const allowed = this.kept.allow({ what: "searches", most: MOST_SEARCHES.minute, ms: MINUTE }, { what: "searches today", most: MOST_SEARCHES.day, ms: 1440 * MINUTE });
-    if (!allowed.ok) throw new Tell(`This program asks Posti about ${MOST_SEARCHES.minute} codes a minute and ${MOST_SEARCHES.day} a day at most. It can go on ${allowed.waitMs > 90_000 ? `after ${clock(this.kept.now() + allowed.waitMs)}, Finnish time` : `in ${Math.ceil(allowed.waitMs / 1000)} seconds`}.`);
+    if (!allowed.ok) throw new Tell(`This program asks Posti about ${MOST_SEARCHES.minute} codes a minute and ${MOST_SEARCHES.day} a day at most. It can go on ${allowed.waitMs > 90_000 ? `after ${clockAndDay(this.kept.now() + allowed.waitMs, this.kept.now())}, Finnish time` : `in ${Math.ceil(allowed.waitMs / 1000)} seconds`}.`);
 
     const body = JSON.stringify({ operationName: "SearchShipments", query: search(fields), variables: { page: 1, pageSize: 20, type: "PUBLIC_SHIPMENTS", searchTerms: [code], role: null, locale } });
     const ask = async () => {
@@ -113,15 +117,15 @@ export class Posti {
       answer = await ask();
       if (answer.status === 401) this.refuse(403, answer);
     }
-    return hitsOf(json(answer, "the search"));
+    return hitsOf(json(answer, "the search", true));
   }
 
   private async newPass(): Promise<Pass> {
-    const found = json(await this.ask("pass", PASS_URL, {}), "a visitor's pass");
+    const found = json(await this.ask("pass", PASS_URL, {}), "a visitor's pass", false);
     const roles = isObject(found) && Array.isArray(found["role_tokens"]) ? found["role_tokens"].filter(isObject) : [];
     const role = (roles.find((r) => r["type"] === "anonymous") ?? roles[0])?.["token"];
     const id = isObject(found) ? found["id_token"] : undefined;
-    if (typeof role !== "string" || typeof id !== "string") throw new Unexpected("no visitor's pass");
+    if (typeof role !== "string" || typeof id !== "string") throw new Unexpected("no visitor's pass", false);
     const pass = { id, role };
     this.kept.put("pass", pass, Math.max(0, Math.min(endOf(id), endOf(role)) - MARGIN_MS - this.kept.now()));
     return pass;
@@ -150,20 +154,20 @@ export class Posti {
   }
 }
 
-function json({ status, body }: Answer, what: string): unknown {
+function json({ status, body }: Answer, what: string, forCode: boolean): unknown {
   if (status >= 500) throw new Tell(`Posti's tracking has a problem (status ${status}). Try again later.`);
-  if (status !== 200 && status !== 201) throw new Unexpected(`status ${status} for ${what}`);
+  if (status !== 200 && status !== 201) throw new Unexpected(`status ${status} for ${what}`, forCode);
   try {
     return JSON.parse(body) as unknown;
   } catch {
-    throw new Unexpected(`no JSON for ${what}`);
+    throw new Unexpected(`no JSON for ${what}`, forCode);
   }
 }
 
 /** A part that Posti refuses comes back empty, with an error that names it. Neither no list nor an empty one with an error is "nothing found". */
 function hitsOf(answer: unknown): Hits {
   const found = isObject(answer) && isObject(answer["data"]) ? answer["data"]["consumerSearchShipments"] : undefined;
-  if (!isObject(found) || !Array.isArray(found["hits"])) throw new Unexpected("no list of parcels");
+  if (!isObject(found) || !Array.isArray(found["hits"])) throw new Unexpected("no list of parcels", true);
   const errors = isObject(answer) && Array.isArray(answer["errors"]) ? answer["errors"].filter(isObject) : [];
   const hits = found["hits"].filter(isObject);
   if (!hits.length && (errors.length || found["hits"].length)) throw new Withheld();

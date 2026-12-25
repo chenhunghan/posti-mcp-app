@@ -1,6 +1,6 @@
 /** The texts of the answers. What Posti or a sender wrote is in quotes. */
 import type { Look, Result, Saved } from "./parcels.js";
-import { done, LEAVES } from "./parcels.js";
+import { done, lastTold, LEAVES, state } from "./parcels.js";
 import { pageOf } from "./posti/code.js";
 import { type Event, type Hours, isDone, isReady, type Parcel, type Pickup } from "./posti/parcel.js";
 import * as words from "./posti/words.js";
@@ -20,6 +20,8 @@ interface Day {
   open: boolean;
   /** Until when it's open, if it's open at this moment */
   until?: string;
+  /** When it closes in the night after */
+  night?: string;
 }
 
 /** A day's hours, an exception before the usual ones. Undefined when Posti doesn't say. */
@@ -32,9 +34,12 @@ export function hoursOn({ hours, exceptions }: Pickup, day: string, at = ""): Da
   if (those.some((h) => h.allDay)) return { text: `24 hours${more}`, open: true, until: "24:00" };
   const spans = those.flatMap((h) => (h.closed || !h.opens || !h.closes ? [] : [[h.opens, h.closes === "00:00" ? "24:00" : h.closes] as const])).sort();
   if (!spans.length) return { text: `closed${more}`, open: false };
-  const until = spans.find(([opens, closes]) => opens <= at && at < closes)?.[1];
+  // It can close after midnight
+  const ahead = ([opens, closes]: readonly [string, string]) => at < closes || closes <= opens;
+  const until = spans.find((s) => s[0] <= at && ahead(s))?.[1];
+  const night = spans.find(([opens, closes]) => closes <= opens)?.[1];
   // Whether anything is left of the day
-  return { text: `${spans.map((s) => s.join("–")).join(", ")}${more}`, open: spans.some(([, closes]) => at < closes), ...(until && { until }) };
+  return { text: `${spans.map((s) => s.join("–")).join(", ")}${more}`, open: spans.some(ahead), ...(until && { until }), ...(night && { night }) };
 }
 
 function hoursLine(pickup: Pickup, now: number): string | undefined {
@@ -42,6 +47,8 @@ function hoursLine(pickup: Pickup, now: number): string | undefined {
   const last = pickup.last && dayOf(pickup.last);
   const [first, next] = [hoursOn(pickup, today, at), hoursOn(pickup, addDays(today, 1))];
   const parts: string[] = [];
+  const night = hoursOn(pickup, addDays(today, -1))?.night;
+  if (night && at < night) parts.push(`open now until ${night}`);
   if (first) parts.push(`today ${first.text}${first.until ? ", open now" : first.open || first.text.startsWith("closed") ? "" : ", closed for today"}`);
   if (next) parts.push(`tomorrow ${next.text}`);
   // Two closed days in a row: when is it open again?
@@ -65,7 +72,7 @@ function toDo(p: Parcel): string[] {
   const action = p.action && words.TO_DO[p.action];
   if (has("UNDECLARED") && has("NON_IOSS", "IOSS_NOT_OK") && !has("ABROAD")) things.push(words.TO_DO["CLEAR_CUSTOMS"]!);
   if (has("NON_IOSS") && has("HANDLING_FEE_NOT_PAID") && !has("ABROAD")) things.push(`${words.TO_DO["PAY_HANDLING_FEE"]!}, if Posti asks for one`);
-  for (const { type, amount } of p.unpaid) things.push(`pay ${amount ? `${amount}, ` : ""}${say(words.PAYMENT, type)}${type === "COD" && p.pickup?.payThere ? " (also possible at the pickup point)" : ""}`);
+  for (const { type, amount, unsure } of p.unpaid) things.push(`pay ${amount ? `${amount}, ` : ""}${say(words.PAYMENT, type)}${type === "COD" && p.pickup?.payThere ? " (also possible at the pickup point)" : ""}${unsure ? ", unless it's paid already: Posti didn't say" : ""}`);
   const said = (p.action === "PAY_CASH_ON_DELIVERY" && p.unpaid.some((u) => u.type === "COD")) || (p.action === "PAY_SMALL_ACCESSORIES" && p.unpaid.some((u) => u.type === "SMALL_ACCESSORIES"));
   if (action && !said && !things.some((t) => t.startsWith(action))) things.push(action);
   return things;
@@ -76,13 +83,18 @@ function statusLine(p: Parcel): string {
   return parts.join(", ");
 }
 
+/** When a span is over. Midnight ends the day before */
+const lastOf = (from: string, to: string | undefined): string => (!to || (daysBetween(from, to) === 1 && timeOf(to) === "00:00") ? from : to);
+
 /** The day of delivery as Posti gives it: confirmed, estimated or none. Never one of our own. */
 function timeLine(p: Parcel, today: string): string | undefined {
   if (isReady(p) || isDone(p) || p.status.startsWith("RETURN")) return undefined;
   if (!p.time) return "Posti didn't give a delivery day";
   const { type, from, to } = p.time;
-  const day = `${sayDay(from)} (${sayDistance(today, from)})`;
-  const past = daysBetween(today, to ?? from) < 0 ? ". That day has passed, and Posti hasn't given a new one" : "";
+  const first = `${sayDay(from)} (${sayDistance(today, from)})`;
+  const last = lastOf(from, to);
+  const day = dayOf(last) === dayOf(from) ? first : `${sayDay(from)} – ${sayDay(last)}`;
+  const past = daysBetween(today, last) < 0 ? ". That day has passed, and Posti hasn't given a new one" : "";
   switch (type) {
     case "CONFIRMED":
     case "SELECTED":
@@ -92,14 +104,14 @@ function timeLine(p: Parcel, today: string): string | undefined {
     case "DELAYED":
       return `Late. Posti's first estimate was ${day}, and it hasn't given a new one`;
     case "ESTIMATION_OF_DELIVERY_TIME_SELECTION":
-      return `A delivery time can be chosen on ${day} at the earliest. No delivery day yet`;
+      return `A delivery time can be chosen on ${first} at the earliest. No delivery day yet`;
     default:
       return `Posti says "${type}" ${window(from, to, day)}: whether that's certain isn't known`;
   }
 }
 /** With the times only when they say something */
 function window(from: string, to: string | undefined, day: string): string {
-  if (to && dayOf(to) !== dayOf(from) && !(daysBetween(from, to) === 1 && timeOf(to) === "00:00")) return `${sayDay(from)} – ${sayDay(to)}`;
+  if (dayOf(lastOf(from, to)) !== dayOf(from)) return day;
   const [opens, closes] = [timeOf(from), to && timeOf(to)];
   if (!opens || (opens === "00:00" && (!closes || closes === "00:00" || closes === "23:59"))) return day;
   return `${day} ${closes && closes !== opens ? `${opens}–${closes}` : `at ${opens}`}`;
@@ -154,7 +166,7 @@ function parcelLines(p: Parcel, code: string, { now, history, seen }: How): stri
   if (p.title) lines.push(`Posti's name for it: ${quote(p.title)}`);
   if (p.id && p.id !== code) lines.push(`Posti's own code for it: ${p.id}`);
   if (p.packages.length > 1) lines.push(`${p.packages.length} packages`);
-  const news = seen ? p.events.filter((e) => (e.at ?? "") > (seen.event ?? "")) : [];
+  const news = seen ? p.events.filter((e) => (e.at ?? "") > lastTold(seen, p)) : [];
   if (history) lines.push(p.events.length ? `Events, newest first:${p.events.slice(0, MOST_EVENTS).map((e) => `\n  ${eventLine(e)}`).join("")}${p.events.length > MOST_EVENTS ? `\n  and ${p.events.length - MOST_EVENTS} older ones` : ""}` : "Posti shows no events");
   else if (news.length > 1) lines.push(`New: ${news.slice(0, 3).map(eventLine).join("; ")}${news.length > 3 ? `; and ${news.length - 3} more` : ""}`);
   else if (p.events[0]) lines.push(`${news.length ? "New" : "Latest"}: ${eventLine(p.events[0])}`);
@@ -178,6 +190,9 @@ function asOf({ at }: Look, now: number): string | undefined {
 /** A long list shows this much in full. After that, each parcel gets one line, so that none is missing */
 export const LIST_CHARACTERS = 8000;
 
+/** Why some of an answer isn't from just now: each reason once, for all codes. One that isn't known at all says it itself */
+export const older = (results: Result[]): string[] => [...new Set(results.flatMap((r) => (r.problem && r.look ? [`Some of this is older: ${r.problem}`] : [])))];
+
 /** One code's part of an answer: a line with what it is, and what matters about it. */
 export function block({ code, look, problem }: Result, saved: Pick<Saved, "name" | "seen"> | undefined, how: How): string {
   const title = saved?.name ? `${quote(saved.name)} (${code})` : code;
@@ -187,43 +202,47 @@ export function block({ code, look, problem }: Result, saved: Pick<Saved, "name"
   const list = (lines: string[]) => lines.map((l) => `\n- ${l}`).join("");
   if (!look.parcels.length) return `${title}: ${NOT_FOUND}${list(notes)}`;
   const seen = saved?.seen;
-  const first = look.parcels[0]!;
-  const isNew = seen && (seen.status !== first.status || (first.events[0]?.at ?? "") > (seen.event ?? ""));
-  if (look.parcels.length === 1) return `${title}: ${isNew ? "NEW. " : ""}${statusLine(first)}${list([...parcelLines(first, code, { ...how, seen }), ...notes])}`;
-  return `${title}: Posti finds ${look.found} parcels with it${look.found > look.parcels.length ? `, here are ${look.parcels.length}` : ""}.${list(notes)}${look.parcels.map((p, i) => `\n(${i + 1}) ${statusLine(p)}${list(parcelLines(p, code, how))}`).join("")}`;
+  const start = `${title}: ${seen && (seen.status !== state(look).status || look.parcels.some((p) => (p.events[0]?.at ?? "") > lastTold(seen, p))) ? "NEW. " : ""}`;
+  if (look.parcels.length === 1) return `${start}${statusLine(look.parcels[0]!)}${list([...parcelLines(look.parcels[0]!, code, { ...how, seen }), ...notes])}`;
+  return `${start}Posti finds ${look.found} parcels with it${look.found > look.parcels.length ? `, here are ${look.parcels.length}` : ""}.${list(notes)}${look.parcels.map((p, i) => `\n(${i + 1}) ${statusLine(p)}${list(parcelLines(p, code, { ...how, seen }))}`).join("")}`;
 }
 
-/** For the list: what needs the person first, then what's coming, then what's done. */
-export function rank({ look }: Result): [number, string] {
-  const of = (p: Parcel): [number, string] => {
-    if (isReady(p)) return [0, p.pickup?.last ?? "9"];
-    if (toDo(p).length) return [1, ""];
-    if (isDone(p)) return [5, ""];
-    if (p.exception && p.exception !== "NON_TRACKABLE_SHIPMENT") return [2, ""];
-    return ["WAITING", "ORDER_RECEIVED", "RETURN_WAITING", "UNKNOWN"].includes(p.status) ? [4, ""] : [3, p.time?.from ?? "9"];
-  };
-  return look?.parcels.map(of).sort(byRank)[0] ?? [4, "9"];
+/** What needs the person first, then what's coming, then what's done. */
+function need(p: Parcel): [number, string] {
+  if (isReady(p)) return [0, p.pickup?.last ?? "9"];
+  if (toDo(p).length) return [1, ""];
+  if (isDone(p)) return [5, ""];
+  if (p.exception && p.exception !== "NON_TRACKABLE_SHIPMENT") return [2, ""];
+  return ["WAITING", "ORDER_RECEIVED", "RETURN_WAITING", "UNKNOWN"].includes(p.status) ? [4, ""] : [3, p.time?.from ?? "9"];
 }
 const byRank = (a: [number, string], b: [number, string]): number => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
+/** Of two that are equal, the one with the latest event first */
+export const byNeed = (a: Parcel, b: Parcel): number => byRank(need(a), need(b)) || byRank([0, b.events[0]?.at ?? ""], [0, a.events[0]?.at ?? ""]);
+/** For the list: as its most urgent parcel */
+export const rank = ({ look }: Result): [number, string] => look?.parcels.map(need).sort(byRank)[0] ?? [4, "9"];
 
-export function myParcels(results: Result[], saved: Saved[], now: number): string {
+/** The list, and which of them it shows in full */
+export function myParcels(results: Result[], saved: Saved[], now: number): { text: string; shown: Result[] } {
   const of = (code: string) => saved.find((s) => s.code === code);
   const sorted = results.map((r) => ({ r, at: rank(r) })).sort((a, b) => byRank(a.at, b.at));
   const waiting = sorted.filter(({ at }) => at[0] < 2).length;
-  const problems = [...new Set(results.flatMap((r) => (r.problem && r.look ? [r.problem] : [])))];
+  // Without an answer, a parcel or a status that's understood
+  const unknown = sorted.filter(({ r: { look }, at }) => at[0] >= 2 && (!look?.parcels.length || look.parcels.some((p) => p.status === "UNKNOWN" || !Object.hasOwn(words.STATUS, p.status)))).length;
   let left = LIST_CHARACTERS;
   let short = false;
+  const shown: Result[] = [];
   const parts = sorted.map(({ r }, i) => {
     const whole = block(r, of(r.code), { now });
     short ||= (left -= whole.length) < 0;
-    return short ? `${i + 1}. ${whole.split("\n")[0]}` : `\n${i + 1}. ${whole}`;
+    if (!short) shown.push(r);
+    return short ? `${i + 1}. ${whole.split("\n")[0]!.replace(NOT_FOUND, "Posti shows nothing for this code now")}` : `\n${i + 1}. ${whole}`;
   });
   const lines = [
-    `${header(now)} ${results.length} saved ${results.length === 1 ? "parcel" : "parcels"}, ${waiting || "none"} ${waiting === 1 ? "needs" : "need"} the person to do something${waiting ? ", first in this list" : ""}.`,
-    ...problems.map((p) => `Some of this is older: ${p}`),
+    `${header(now)} ${results.length} saved ${results.length === 1 ? "parcel" : "parcels"}, ${waiting || "none"} ${unknown ? "known to need" : waiting === 1 ? "needs" : "need"} the person to do something${waiting ? ", first in this list" : ""}${unknown ? `, ${unknown} not known now` : ""}.`,
+    ...older(results),
     ...parts,
   ];
   if (short) lines.push("\nThe last ones are in short. posti_track shows them in full.");
   if (sorted.some(({ r }) => done(r.look))) lines.push(`\nDelivered ones leave this list after ${LEAVES.done} days.`);
-  return lines.join("\n");
+  return { text: lines.join("\n"), shown };
 }

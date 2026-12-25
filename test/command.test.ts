@@ -72,6 +72,42 @@ describe("the command", () => {
     expect(existsSync(join(pc.folder, "data.sqlite"))).toBe(false);
   });
 
+  test("after a reset, an assistant that's open shows nothing of what was deleted, and goes on", async () => {
+    const pc = await computer();
+    pc.posti.add(LOCKER, inLocker()).add(COMING, coming());
+    const open = await pc.assistant();
+    await call(open, "save_parcel", { code: LOCKER, name: "shoes" });
+    expect(await pc.run(["reset"])).toMatchObject({ code: 0, stdout: expect.stringContaining("Everything saved is deleted") });
+    // Also the visitor's pass and what was counted
+    expect(onDisk(pc.folder)).not.toMatch(/JJFI|shoes|731946|pass|searches/);
+    expect(await call(open, "my_parcels")).toContain("No parcels are saved");
+    // Nor from its memory: Posti is asked again
+    pc.posti.add(LOCKER);
+    expect(await call(open, "track", { codes: [LOCKER] })).toContain("Posti shows nothing for this code now");
+    expect(await call(open, "remove_parcel", { parcel: "hat" })).toContain("The list is empty");
+    expect(await call(open, "save_parcel", { code: COMING, name: "lamp" })).toMatch(/^Saved\./);
+    // And the next one has the same list
+    expect(await call(await pc.assistant(), "my_parcels")).toMatch(/ 1 saved parcel,[^]*"lamp"/);
+  });
+
+  test("a reset waits for an assistant that's asking Posti, so that nothing is written after it", async () => {
+    const pc = await computer();
+    const open = await pc.assistant();
+    let answer = (): void => undefined;
+    pc.posti.instead = () => new Promise((done) => (answer = () => done({ status: 429 })));
+    const asked = call(open, "track", { codes: [LOCKER] });
+    await until("Posti to be asked", () => pc.posti.heard.length === 1);
+    let over = false;
+    const reset = pc.run(["reset"]).then((result) => ((over = true), result));
+    // Long enough for one that doesn't wait
+    await Promise.race([reset, new Promise((done) => setTimeout(done, 1500))]);
+    expect(over).toBe(false);
+    answer();
+    expect(await asked).toContain("leaves Posti alone");
+    expect(await reset).toMatchObject({ code: 0 });
+    expect(onDisk(pc.folder)).not.toMatch(/paused|pass|searches/);
+  });
+
   test("an unknown word explains what there is, and touches nothing", async () => {
     const pc = await computer();
     expect(await pc.run(["setup"])).toMatchObject({ code: 1, stdout: expect.stringContaining("reset     delete the saved parcels") });
