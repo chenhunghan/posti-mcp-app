@@ -8,7 +8,7 @@ import packageJson from "../../package.json" with { type: "json" };
 import type { Kept } from "../kept.js";
 import { Tell } from "../tell.js";
 import { clockAndDay } from "../when.js";
-import { type Answer, NoAnswer, type Send } from "./send.js";
+import { type Answer, NoAnswer, PAUSE_MS, type Send } from "./send.js";
 
 export const PASS_URL = "https://auth-service.posti.fi/api/v1/anonymous_token";
 export const SEARCH_URL = "https://graphql.posti.fi/graphql";
@@ -18,8 +18,6 @@ export const USER_AGENT = `${packageJson.name}/${packageJson.version} (self-host
 const MINUTE = 60_000;
 /** A pass is given up this long before it ends */
 const MARGIN_MS = 2 * MINUTE;
-/** How long Posti is left alone after a no, unless it asks for longer */
-const PAUSE_MS = { 403: 60 * MINUTE, 429: 15 * MINUTE } as Record<number, number>;
 const LONGEST_PAUSE_MS = 24 * 60 * MINUTE;
 /** A person's list fits in a minute */
 export const MOST_SEARCHES = { minute: 20, day: 400 };
@@ -102,7 +100,7 @@ export class Posti {
   async search(code: string, { fields = FIELDS, locale = "en" }: { fields?: string; locale?: string } = {}): Promise<Hits> {
     const paused = this.paused();
     if (paused) throw new Tell(paused);
-    const allowed = this.kept.allow({ what: "searches", most: MOST_SEARCHES.minute, ms: MINUTE }, { what: "searches today", most: MOST_SEARCHES.day, ms: 1440 * MINUTE });
+    const allowed = this.count();
     if (!allowed.ok) throw new Tell(`This program asks Posti about ${MOST_SEARCHES.minute} codes a minute and ${MOST_SEARCHES.day} a day at most. It can go on ${allowed.waitMs > 90_000 ? `after ${clockAndDay(this.kept.now() + allowed.waitMs, this.kept.now())}, Finnish time` : `in ${Math.ceil(allowed.waitMs / 1000)} seconds`}.`);
 
     const body = JSON.stringify({ operationName: "SearchShipments", query: search(fields), variables: { page: 1, pageSize: 20, type: "PUBLIC_SHIPMENTS", searchTerms: [code], role: null, locale } });
@@ -120,6 +118,8 @@ export class Posti {
     return hitsOf(json(answer, "the search", true));
   }
 
+  private count = () => this.kept.allow({ what: "searches", most: MOST_SEARCHES.minute, ms: MINUTE }, { what: "searches today", most: MOST_SEARCHES.day, ms: 1440 * MINUTE });
+
   private async newPass(): Promise<Pass> {
     const found = json(await this.ask("pass", PASS_URL, {}), "a visitor's pass", false);
     const roles = isObject(found) && Array.isArray(found["role_tokens"]) ? found["role_tokens"].filter(isObject) : [];
@@ -134,13 +134,13 @@ export class Posti {
   private async ask(what: "pass" | "search", url: string, headers: Record<string, string>, body?: string): Promise<Answer> {
     let answer: Answer;
     try {
-      answer = await this.send(url, { ...headers, Accept: "application/json", "User-Agent": USER_AGENT }, body);
+      answer = await this.send(url, { ...headers, Accept: "application/json", "User-Agent": USER_AGENT }, body, () => this.count().ok);
     } catch (err) {
       if (err instanceof NoAnswer) throw new Tell("Posti didn't answer. Check the internet connection, and try again in a few minutes.");
       throw err;
     }
     this.options.heard?.(what, answer);
-    if (answer.status === 403 || answer.status === 429) this.refuse(answer.status, answer);
+    if (answer.status in PAUSE_MS) this.refuse(answer.status, answer);
     return answer;
   }
 

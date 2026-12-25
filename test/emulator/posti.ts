@@ -54,7 +54,8 @@ export interface Heard {
   variables: { searchTerms: string[]; locale: string } & Raw;
   body: string;
 }
-type Instead = { status?: number; headers?: Record<string, string>; body?: string } | "hang up" | undefined;
+/** `stops`: its page begins and never ends */
+type Instead = { status?: number; headers?: Record<string, string>; body?: string; stops?: boolean } | "hang up" | undefined;
 
 const token = (n: number, ends: number): string => [{ alg: "none" }, { sub: `visitor-${n}`, exp: Math.floor(ends / 1000) }].map((part) => Buffer.from(JSON.stringify(part)).toString("base64url")).join(".") + ".signature";
 
@@ -112,6 +113,7 @@ export class FakePosti {
     if (heard.host === "graphql.posti.fi") heard.variables = (JSON.parse(body) as { variables: Heard["variables"] }).variables;
     const other = await this.instead(heard);
     if (other === "hang up") return void req.socket.destroy();
+    if (other?.stops) return void res.writeHead(other.status ?? 200, other.headers).write("{");
     if (other) return void answer(other.status ?? 200, other.body ?? "", other.headers);
 
     const where = `${heard.method} ${heard.host}${heard.path}`;

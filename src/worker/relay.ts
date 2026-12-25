@@ -11,14 +11,14 @@ import { type Env, mine } from "./env.js";
 import { fetchOnce } from "./fetch-once.js";
 
 /** Nothing when Posti gave no answer: an error would lose its class on the way. It throws only when the handler is gone. */
-export type Relay = (...request: Parameters<Send>) => Promise<Answer | undefined>;
+export type Relay = (url: string, headers: Record<string, string>, body?: string) => Promise<Answer | undefined>;
 
 /** In the handler: a call to the object that may ask Posti. */
 export function visit<T>(env: Env, call: (object: ReturnType<typeof mine>, relay: Relay) => T): T {
   let letGo = (): void => undefined;
   // An assistant that gives up doesn't cut it off: Cloudflare keeps the handler for up to 30 more seconds
   waitUntil(new Promise<void>((resolve) => (letGo = resolve)));
-  const relay: Relay = (...request) => fetchOnce(...request).catch(() => undefined);
+  const relay: Relay = (url, headers, body) => fetchOnce(url, headers, body, () => false).catch(() => undefined);
   return call(mine(env), Object.assign(relay, { [Symbol.dispose]: letGo }));
 }
 
@@ -46,11 +46,12 @@ const MARGIN_MS = 5_000;
 /**
  * From the object itself when there's no handler: for a page of the version
  * before an update, and once the handler is gone, long after its assistant. A
- * request that was with it then is sent again, once: both kinds only read.
+ * request that was with it then is sent again, once, and counts again: both
+ * kinds only read.
  */
-export const relayed: Send = async (...request) => {
+export const relayed: Send = async (url, headers, body, again) => {
   const way = current.getStore();
-  if (!way?.relay) return fetchOnce(...request);
+  if (!way?.relay) return fetchOnce(url, headers, body, again);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const lost = new Promise<undefined>((resolve) => {
     timer = setTimeout(() => {
@@ -60,10 +61,11 @@ export const relayed: Send = async (...request) => {
   });
   let answer: Answer | undefined;
   try {
-    answer = await Promise.race([way.relay(...request), lost]);
+    answer = await Promise.race([way.relay(url, headers, body), lost]);
   } catch {
     way.relay = undefined;
-    return fetchOnce(...request);
+    if (!again()) throw new NoAnswer();
+    return fetchOnce(url, headers, body, again);
   } finally {
     clearTimeout(timer);
   }

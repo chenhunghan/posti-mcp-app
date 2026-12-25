@@ -120,6 +120,13 @@ describe("asking Posti", () => {
     expect(await posti.search(LOCKER)).toEqual({ hits: [], refused: [] });
   });
 
+  test("a no whose page breaks off is one all the same", async () => {
+    const { fake, posti } = await visitor();
+    fake.instead = () => ({ status: 429, headers: { "Content-Length": "100", Connection: "close" }, body: "{" });
+    for (let i = 0; i < 2; i++) await expect(posti.search(LOCKER)).rejects.toThrow("Posti turned this program's requests away");
+    expect(fake.heard).toHaveLength(1);
+  });
+
   test("no more searches than its own limits allow", async () => {
     const { clock, fake, posti, again } = await visitor();
     for (let i = 0; i < MOST_SEARCHES.minute; i++) await posti.search(LOCKER);
