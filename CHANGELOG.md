@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/chenhunghan/posti-mcp-app/compare/posti-mcp-app-v0.3.0...posti-mcp-app-v0.3.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* keep working when the first visitor leaves while the encryption key loads ([be7a09e](https://github.com/chenhunghan/posti-mcp-app/commit/be7a09ed92ac4576420dde8d9febed59cbc87a26))
+
 ## [0.3.0](https://github.com/chenhunghan/posti-mcp-app/compare/posti-mcp-app-v0.2.0...posti-mcp-app-v0.3.0) (2026-12-25)
 
 
