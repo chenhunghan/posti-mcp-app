@@ -30,7 +30,7 @@ On a computer, `src/local`: `index.ts` is the command, one process for each assi
 On Cloudflare, `src/worker`:
 
 - `index.ts`: OAuth, limits, and which page. It passes an assistant's request on to one Durable Object, `object.ts`, which does everything else.
-- `relay.ts`: where requests to Posti leave from: the Worker's `fetch` handler, which `placement` runs in Finland. It doesn't apply to Durable Objects, so the object decides what's asked and when, and has the handler send it. Every call that may ask Posti goes through `visit()`. It's where the visitors are, not a way around a block.
+- `relay.ts`: where requests to Posti leave from: the Worker's `fetch` handler, which `placement` runs in Finland. It doesn't apply to Durable Objects, so the object decides what's asked and when, and has the handler send it. Every call that may ask Posti goes through `visit()`. What was on its way when the handler was lost is sent once more, which counts against the limits. An assistant that hangs up doesn't end the handler before that's there. It's where the visitors are, not a way around a block: a 403 or 429 is one as soon as it begins, also when its page is lost.
 - `vault.ts`: wrong PINs and disconnected assistants. `keys.ts`: sealing and signing.
 - `words.ts`: every text on the pages, in both languages.
 - `wrangler.jsonc`: people's copies get resource ids written into it. Never rename a binding, the class or the objects "owner" and "keyring", and only add migrations.

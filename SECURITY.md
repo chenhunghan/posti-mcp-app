@@ -20,7 +20,7 @@ Anyone who has the code of a parcel can see on Posti's public page what this pro
 
 Two kinds of requests: one for the pass that every visitor gets, for about an hour, and one for each code. They hold the code, this program's name and version, and nothing about you. The recipient's name and address aren't asked for. From your computer they come from your own internet address. From Cloudflare they come from Cloudflare's addresses, in Finland as far as Cloudflare keeps to it, and it adds a header, `CF-Worker`, with the domain your server is on, such as `<you>.workers.dev`.
 
-It only reads. Nothing it sends changes anything at Posti. When Posti answers 403 or 429, it leaves Posti alone for an hour or 15 minutes, or as long as Posti asks, up to a day. Any other request that fails isn't sent again until your assistant asks again, except once with a new pass when the old one has ended early. Cloudflare itself can send the request for the pass a second time when a connection breaks off, and one that was on its way when Cloudflare ended that part of your server is sent once more.
+It only reads. Nothing it sends changes anything at Posti. When Posti answers 403 or 429, it leaves Posti alone for an hour or 15 minutes, or as long as Posti asks, up to a day. Any other request that fails isn't sent again until your assistant asks again, except once with a new pass when the old one has ended early. Cloudflare itself can send the request for the pass a second time when a connection breaks off, and one that was on its way when Cloudflare ended that part of your server is sent once more. That one counts again, and it's never sent again after a 403 or 429. An assistant that hangs up doesn't make the server ask twice.
 
 ## What's kept
 
