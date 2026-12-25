@@ -19,7 +19,7 @@ Ask Claude, ChatGPT, Muse or another AI assistant about your parcels at Posti, b
 It looks a code up the way Posti's public tracking page does for anyone, without an account. That isn't a documented interface: Posti can change it or refuse it at any time, and then this stops working. We don't claim that Posti allows it. Nobody registers or logs in, so OmaPosti's terms, which its registered users accept, don't come into it.
 
 - Each request names this program and its version. It never passes for a browser or for Posti's app.
-- It asks only when you ask something, one code at a time. The answer is used again for 5 minutes. At most 20 codes a minute and 400 a day.
+- It never asks by itself, only when your assistant looks something up: because you asked, in a routine that you've set up, or because it thinks that it helps you. One code at a time. The answer is used again for 5 minutes. At most 20 codes a minute and 400 a day.
 - When Posti says no, it stops for 15 minutes or an hour, or as long as Posti asks. It never looks for a way around.
 
 ## What it can do
@@ -41,7 +41,7 @@ An answer looks like this:
 
 It says whether a delivery day is confirmed, an estimate or not known, and never makes one up. When Posti leaves something out, such as the pickup code, it says so.
 
-It changes nothing at Posti. To pay, clear customs or change the pickup point, it gives you the address of Posti's page. It doesn't watch your parcels or send notifications: it looks when you ask.
+It changes nothing at Posti. To pay, clear customs or change the pickup point, it gives you the address of Posti's page. It doesn't watch your parcels or send notifications by itself, but your assistant can look [in a routine](#does-it-tell-me-when-a-parcel-arrives).
 
 Your list holds up to 20 parcels. A delivered one leaves it 14 days after its last event, and one that nothing is heard of after 90 days.
 
@@ -134,7 +134,7 @@ Set this server up, add it to your assistant, and ask *"Where is my parcel?"* wi
 
 ### Does it tell me when a parcel arrives?
 
-No. It looks when you ask. Posti's own messages and the OmaPosti app tell you by themselves.
+Not by itself. If your assistant can run routines, ask it: *"Look at my parcels each morning and evening, and tell me when one can be picked up."* A few times a day is enough. Posti's own messages and the OmaPosti app tell you without that.
 
 ## Development
 

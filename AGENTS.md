@@ -8,7 +8,7 @@ An MCP server that follows parcels by tracking code through Posti's public track
 - Use a Posti account, or ask anyone for one.
 - Put a real tracking code, name, address or pickup code in code, tests, issues, commit messages or logs. Everything in `test/emulator` is invented.
 - Pass for a browser or for Posti's app, send an `Origin` that isn't ours, work around a block, or ask more often than `src/posti/client.ts` does.
-- Watch parcels in the background, or change anything at Posti.
+- Give the server background work or a schedule of its own, or change anything at Posti. An assistant's call, also from a routine or on its own initiative, is a person's use: the texts tell assistants to be proactive.
 - Make up a delivery day, or say that a parcel doesn't exist because Posti shows nothing.
 - Copy code from Posti's page. Facts about its interface are fine.
 - Claim that Posti allows this, use Posti's logo, or make a page look like Posti's.
