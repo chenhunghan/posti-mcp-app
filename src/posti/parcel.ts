@@ -146,7 +146,7 @@ export function readParcel(hit: Json): Parcel {
     unpaid: read.list(hit["payments"]).flatMap((one) => {
       const p = read.object(one);
       if (p["paid"] === true) return [];
-      const amount = p["amount"] === null || p["amount"] === "" ? NaN : Number(p["amount"]);
+      const amount = Number(read.text(p["amount"]) ?? NaN);
       return [only({ type: read.name(p["type"], words.PAYMENT) ?? "UNKNOWN", amount: Number.isFinite(amount) ? `${amount.toFixed(2)} ${read.text(p["currency"], 5) ?? ""}`.trim() : undefined, unsure: p["paid"] === false ? undefined : true })];
     }),
     action: read.name(read.object(hit["callToAction"])["type"], words.TO_DO),

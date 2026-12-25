@@ -238,6 +238,17 @@ ${SERVICE}: Posti gives no status for it
     expect(await track(SERVICE)).toContain("- To do: pay 25.90 EUR, cash on delivery (also possible at the pickup point), unless it's paid already: Posti didn't say. Only");
   });
 
+  test("a payment without its amount has none, not 0", async () => {
+    const { clock, posti, track } = await assistant();
+    for (const amount of [undefined, null, "", " ", [], false]) {
+      posti.add(SERVICE, { ...atServicePoint(), payments: [{ type: "COD", amount, currency: "EUR", paid: false }] });
+      expect(await track(SERVICE), JSON.stringify(amount)).toContain("- To do: pay cash on delivery (also");
+      clock.now += FRESH_MS;
+    }
+    posti.add(SERVICE, { ...atServicePoint(), payments: [{ type: "COD", amount: "25.9", currency: "EUR", paid: false }] });
+    expect(await track(SERVICE)).toContain("pay 25.90 EUR, cash");
+  });
+
   test("each field alone can be missing, and nothing is made up in its place", async () => {
     const full = { ...atServicePoint(), delivery: coming()["delivery"], status: status("READY_FOR_PICKUP", ["UNDECLARED"], "PICKUP_POINT_DELAYED") };
     const paths = (value: Raw, at: string[] = []): string[][] => Object.entries(value).flatMap(([k, v]) => [[...at, k], ...(v && typeof v === "object" && !Array.isArray(v) ? paths(v as Raw, [...at, k]) : [])]);
