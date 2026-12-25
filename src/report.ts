@@ -214,7 +214,8 @@ export const byNeed = (a: Parcel, b: Parcel): number => byRank(need(a), need(b))
 /** For the list: as its most urgent parcel */
 export const rank = ({ look }: Result): [number, string] => look?.parcels.map(need).sort(byRank)[0] ?? [4, "9"];
 
-export function myParcels(results: Result[], saved: Saved[], now: number): string {
+/** The list, and which of them it shows in full */
+export function myParcels(results: Result[], saved: Saved[], now: number): { text: string; shown: Result[] } {
   const of = (code: string) => saved.find((s) => s.code === code);
   const sorted = results.map((r) => ({ r, at: rank(r) })).sort((a, b) => byRank(a.at, b.at));
   const waiting = sorted.filter(({ at }) => at[0] < 2).length;
@@ -223,9 +224,11 @@ export function myParcels(results: Result[], saved: Saved[], now: number): strin
   const problems = [...new Set(results.flatMap((r) => (r.problem && r.look ? [r.problem] : [])))];
   let left = LIST_CHARACTERS;
   let short = false;
+  const shown: Result[] = [];
   const parts = sorted.map(({ r }, i) => {
     const whole = block(r, of(r.code), { now });
     short ||= (left -= whole.length) < 0;
+    if (!short) shown.push(r);
     return short ? `${i + 1}. ${whole.split("\n")[0]!.replace(NOT_FOUND, "Posti shows nothing for this code now")}` : `\n${i + 1}. ${whole}`;
   });
   const lines = [
@@ -235,5 +238,5 @@ export function myParcels(results: Result[], saved: Saved[], now: number): strin
   ];
   if (short) lines.push("\nThe last ones are in short. posti_track shows them in full.");
   if (sorted.some(({ r }) => done(r.look))) lines.push(`\nDelivered ones leave this list after ${LEAVES.done} days.`);
-  return lines.join("\n");
+  return { text: lines.join("\n"), shown };
 }

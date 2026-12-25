@@ -81,8 +81,8 @@ export function createServer(parcels: Parcels): McpServer {
         const saved = parcels.saved();
         if (!saved.length) return `No parcels are saved. posti_save_parcel saves one by its tracking code. ${CODE}`;
         const results = await parcels.look(saved.map((s) => s.code));
-        const text = myParcels(results, saved, parcels.now());
-        parcels.told(results.map((r) => r.code));
+        const { text, shown } = myParcels(results, saved, parcels.now());
+        parcels.told(shown);
         return text;
       }),
   );
@@ -101,8 +101,8 @@ export function createServer(parcels: Parcels): McpServer {
         const isNew = parcels.save(one, name?.replace(/[\p{C}\s]+/gu, " ").trim());
         const [result] = (await parcels.look([one])) as [Result];
         const now = parcels.now();
-        const text = `${isNew ? "Saved." : name ? "It was saved already. It has this name now." : "It was saved already."} ${header(now)}\n\n${block(result, { name: savedAs(one)?.name }, { now })}`;
-        parcels.told([one]);
+        const text = `${isNew ? "Saved." : name ? "It was saved already. It has this name now." : "It was saved already."} ${header(now)}\n\n${block(result, savedAs(one), { now })}`;
+        parcels.told([result]);
         return text;
       }),
   );

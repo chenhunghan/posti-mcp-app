@@ -151,9 +151,14 @@ export class Parcels {
     });
     return isNew;
   }
-  /** Notes what the person has been told, so that the next answer can say what's new. */
-  told(codes: string[]): void {
-    this.change((list) => list.map((s) => (codes.includes(s.code) ? { ...s, seen: { at: this.now(), ...state(s.look) } } : s)));
+  /** Notes what the person was shown, so that the next answer can say what's new. */
+  told(results: Result[]): void {
+    this.change((list) =>
+      list.map((s) => {
+        const shown = results.find((r) => r.code === s.code);
+        return shown ? { ...s, seen: { at: this.now(), ...state(shown.look) } } : s;
+      }),
+    );
   }
   remove(code: string): void {
     this.change((list) => list.filter((s) => s.code !== code));

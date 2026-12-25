@@ -514,6 +514,37 @@ describe("the person's list", () => {
     }
   });
 
+  test("giving a saved one a new name says its news as new, and then it's told", async () => {
+    const { clock, call, posti } = await assistant();
+    posti.add(LOCKER, coming(LOCKER));
+    expect(await call("save_parcel", { code: LOCKER })).not.toContain("NEW");
+    posti.add(LOCKER, inLocker());
+    clock.now += FRESH_MS;
+    expect(await call("save_parcel", { code: LOCKER, name: "shoes" })).toMatch(/"shoes" \(JJFI64300000000000017\): NEW\. Ready for pickup\n[^]*- New: Wed 23 Dec 2026 14:02/);
+    expect(await call("my_parcels")).not.toMatch(/NEW|New:/);
+  });
+
+  test("news that a long list shows only in short stays new until it's shown", async () => {
+    const { clock, call, posti } = await assistant();
+    for (let i = 0; i < MOST_SAVED; i++) {
+      if (i === 10) clock.now += 60_000;
+      await call("save_parcel", { code: code(i) });
+      posti.add(code(i), { ...inLocker(code(i)), pickupPoint: { ...(inLocker()["pickupPoint"] as Raw), lastCollectionDate: `2026-12-${i < 10 ? 28 : 30}` } });
+    }
+    clock.now += FRESH_MS;
+    const text = await call("my_parcels");
+    const all = Array.from({ length: MOST_SAVED }, (_, i) => code(i));
+    const full = all.filter((c) => text.includes(`${c}: NEW. Ready for pickup\n- `));
+    const short = all.filter((c) => !full.includes(c));
+    expect([full.length > 5, short.length > 5]).toEqual([true, true]);
+    // The next list has room for the others
+    for (const c of full.slice(1)) await call("remove_parcel", { parcel: c });
+    const next = await call("my_parcels");
+    expect(next).toContain(`${full[0]}: Ready for pickup\n`);
+    for (const c of short) expect(next).toContain(`${c}: NEW. Ready for pickup\n- `);
+    expect(await call("my_parcels")).not.toMatch(/NEW|New:/);
+  });
+
   test("delivered ones aren't asked about again, and leave after a while", async () => {
     const { clock, call, posti, stored } = await assistant();
     posti.add(DONE, delivered());
