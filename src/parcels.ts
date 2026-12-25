@@ -32,7 +32,7 @@ interface Seen {
   at: number;
   status?: string;
   event?: string;
-  /** The last event of each parcel, by Posti's code for it. 0.2.0 kept only the last of all */
+  /** The last event of each parcel that was ever shown, by its code. 0.2.0 kept only the last of all */
   events?: [id: string, at: string][];
 }
 export interface Saved {
@@ -75,7 +75,7 @@ export class Parcels {
       // Only an answer can say that there's no news
       if (!look) return true;
       // Without an event, what's known is when Posti last showed it. A delivered one isn't asked about again, so for that it's when it was first seen as delivered
-      const last = state(look).event ?? (look.parcels.length && !look.gone ? inFinland(look.at) : "");
+      const last = look.parcels.map((p) => p.events[0]?.at ?? (look.gone ? "" : inFinland(look.at))).sort().at(-1) ?? "";
       const from = last > inFinland(added) ? last : inFinland(added);
       return done(look) ? daysBetween(from, inFinland(this.now())) <= LEAVES.done : daysBetween(from, inFinland(look.at)) <= LEAVES.silent;
     });
@@ -164,7 +164,7 @@ export class Parcels {
     this.change((list) =>
       list.map((s) => {
         const shown = results.find((r) => r.code === s.code);
-        return shown ? { ...s, seen: { at: this.now(), ...state(shown.look), events: shown.look?.parcels.map((p) => [p.id ?? "", p.events[0]?.at ?? ""]) } } : s;
+        return shown ? { ...s, seen: { at: this.now(), ...state(shown.look), events: toldNow(s.seen, shown.look) } } : s;
       }),
     );
   }
@@ -179,8 +179,14 @@ export const state = (look: Look | undefined): { status?: string; event?: string
   event: look?.parcels.flatMap((p) => p.events[0]?.at ?? []).sort().at(-1),
 });
 
-/** The last event of a parcel that the person was told */
-export const lastTold = (seen: Seen, { id = "" }: Parcel): string => seen.events?.find(([one]) => one === id)?.[1] ?? seen.event ?? "";
+const idOf = (p: Parcel): string => p.id ?? p.packages[0] ?? "";
+/** Also those that were shown before and aren't now. Of several without any code, the latest counts */
+function toldNow(before: Seen | undefined, look: Look | undefined): Seen["events"] {
+  const now = (look?.parcels ?? []).map((p): [string, string] => [idOf(p), p.events[0]?.at ?? ""]).sort(([, a], [, b]) => (a < b ? -1 : 1));
+  return [...new Map([...(before?.events ?? []), ...now])];
+}
+/** The last event of a parcel that the person was told: none when it's shown for the first time */
+export const lastTold = (seen: Seen, p: Parcel): string => (seen.events ? seen.events.find(([id]) => id === idOf(p))?.[1] : seen.event) ?? "";
 
 /** All that a code finds is delivered. Of more than are kept only sorted ones tell that: delivered ones come last */
 export const done = (look: Look | undefined): boolean => Boolean(look?.parcels.length) && look!.parcels.every(isDone) && (look!.sorted || look!.found <= MOST_FOUND);

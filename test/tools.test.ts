@@ -592,6 +592,43 @@ describe("the person's list", () => {
     expect(await next()).not.toMatch(/NEW|New:/);
   });
 
+  test("a code that finds two parcels without Posti's own code for them: news is told once, and only the news", async () => {
+    const { clock, call, posti } = await assistant();
+    const next = () => ((clock.now += FRESH_MS), call("my_parcels"));
+    const [early, late] = [event("2026-12-23T08:00:00.000Z", "Sorted"), event("2026-12-23T14:00:00.000Z", "In the van")];
+    // The one with the older event comes first
+    const first = (parcel: Raw): Raw => ({ ...parcel, delivery: { method: "DESTINATION_ADDRESS", restrictions: [], time: { type: "ESTIMATED", timestamp: "2026-12-26T10:00:00.000Z", timestampLatest: null } } });
+    // With their packages' codes, and without any
+    for (const packages of [undefined, []]) {
+      const one = (code: string, ...events: Raw[]) => ({ ...coming(code), displayId: null, ...(packages && { packages }), events });
+      posti.add(ORDER, first(one(COMING, early)), one(LOCKER, late));
+      await call("save_parcel", { code: ORDER });
+      expect(await next()).not.toMatch(/NEW|New:/);
+      posti.add(ORDER, first(one(COMING, early)), one(LOCKER, event("2026-12-23T15:20:00.000Z", "At the door"), late));
+      expect((await next()).match(/- New: .*/g)).toEqual(['- New: Wed 23 Dec 2026 17:20: "At the door"']);
+      expect(await next()).not.toMatch(/NEW|New:/);
+      await call("remove_parcel", { parcel: ORDER });
+    }
+  });
+
+  test("a code that finds many parcels: one that's shown for the first time is new, and one that comes back isn't", async () => {
+    const { clock, call, posti } = await assistant();
+    const next = () => ((clock.now += FRESH_MS), call("my_parcels"));
+    // The one that comes first is shown first
+    const one = (n: number, day: number, hour: string) => ({ ...coming(code(n), "ESTIMATED"), delivery: { method: "DESTINATION_ADDRESS", restrictions: [], time: { type: "ESTIMATED", timestamp: `2026-12-${day}T10:00:00.000Z`, timestampLatest: null } }, events: [event(`2026-12-23T${hour}:00:00.000Z`, `Event of ${n}`)] });
+    posti.add(ORDER, one(1, 26, "12"), one(2, 27, "11"), one(3, 28, "10"), one(4, 29, "09"));
+    await call("save_parcel", { code: ORDER });
+    expect(await next()).not.toMatch(/NEW|Event of 4/);
+    posti.add(ORDER, one(1, 26, "12"), one(2, 27, "11"), one(3, 30, "10"), one(4, 29, "09"));
+    const news = await next();
+    expect(news).toContain(": NEW. ");
+    expect(news.match(/- New: .*/g)).toEqual(['- New: Wed 23 Dec 2026 11:00: "Event of 4"']);
+    posti.add(ORDER, one(1, 26, "12"), one(2, 27, "11"), one(3, 28, "10"), one(4, 29, "09"));
+    const back = await next();
+    expect(back).toContain("Event of 3");
+    expect(back).not.toMatch(/NEW|New:/);
+  });
+
   test("giving a saved one a new name says its news as new, and then it's told", async () => {
     const { clock, call, posti } = await assistant();
     posti.add(LOCKER, coming(LOCKER));
@@ -648,6 +685,20 @@ describe("the person's list", () => {
     clock.now += DAY;
     await call("my_parcels");
     expect(stored()).toBe("[]");
+  });
+
+  test("a code whose last parcel was delivered without events stays 14 days, however old the other's are", async () => {
+    const { clock, call, posti } = await assistant();
+    const silent = (main: string) => ({ ...coming(LOCKER), status: status(main), events: [] });
+    posti.add(ORDER, delivered(), silent("IN_TRANSPORT"));
+    await call("save_parcel", { code: ORDER });
+    clock.now += 20 * DAY;
+    posti.add(ORDER, delivered(), silent("DELIVERED"));
+    expect(await call("my_parcels")).toContain("Posti finds 2 parcels");
+    clock.now += LEAVES.done * DAY;
+    expect(await call("my_parcels")).toContain("Posti finds 2 parcels");
+    clock.now += DAY;
+    expect(await call("my_parcels")).toContain("No parcels are saved");
   });
 
   test("one that nobody hears of leaves too, and one that's moving stays", async () => {
