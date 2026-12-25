@@ -18,9 +18,9 @@ Anyone who has the code of a parcel can see on Posti's public page what this pro
 
 ## What Posti sees
 
-Two kinds of requests: one for the pass that every visitor gets, for about an hour, and one for each code. They hold the code, this program's name and version, and nothing about you. The recipient's name and address aren't asked for. From your computer they come from your own internet address. From Cloudflare they come from Cloudflare's addresses, and it adds a header, `CF-Worker`, with the domain your server is on, such as `<you>.workers.dev`.
+Two kinds of requests: one for the pass that every visitor gets, for about an hour, and one for each code. They hold the code, this program's name and version, and nothing about you. The recipient's name and address aren't asked for. From your computer they come from your own internet address. From Cloudflare they come from Cloudflare's addresses, in Finland as far as Cloudflare keeps to it, and it adds a header, `CF-Worker`, with the domain your server is on, such as `<you>.workers.dev`.
 
-It only reads. Nothing it sends changes anything at Posti. When Posti answers 403 or 429, it leaves Posti alone for an hour or 15 minutes, or as long as Posti asks, up to a day. Any other request that fails isn't sent again until your assistant asks again, except once with a new pass when the old one has ended early. Cloudflare itself can send the request for the pass a second time when a connection breaks off.
+It only reads. Nothing it sends changes anything at Posti. When Posti answers 403 or 429, it leaves Posti alone for an hour or 15 minutes, or as long as Posti asks, up to a day. Any other request that fails isn't sent again until your assistant asks again, except once with a new pass when the old one has ended early. Cloudflare itself can send the request for the pass a second time when a connection breaks off, and one that was on its way when Cloudflare ended that part of your server is sent once more.
 
 ## What's kept
 
@@ -47,7 +47,7 @@ Everything is in `~/.posti-mcp-app` (another folder with `POSTI_MCP_APP_DIR`), m
 
 **Who gets in.** Your PIN is asked for before an assistant is connected, and before the settings. After 5 wrong ones an address waits 15 minutes. After 50 in a day, from anywhere, no PIN works until some have aged out or you change it; connected assistants go on. A short PIN is only as good as these limits: choose one that isn't your birthday. After the PIN, the settings stay open in that browser for 15 minutes, or until you close them.
 
-**Where it's kept.** In a Durable Object, which Cloudflare keeps and runs only inside the EU. The list of connected assistants is in Cloudflare KV, which is worldwide and holds nothing about you or your parcels.
+**Where it's kept.** In a Durable Object, which Cloudflare keeps and runs only inside the EU. Requests to Posti leave from another part of your server, which Cloudflare runs in Finland. Posti's answers pass through its memory and aren't kept there. The list of connected assistants is in Cloudflare KV, which is worldwide and holds nothing about you or your parcels.
 
 - Your list and the pass are encrypted (AES-256-GCM) with a key that the server makes and keeps in the same Cloudflare account. So this protects against a copy of the storage, not against someone in your account.
 - What's deleted can be restored for up to 30 days by someone in your Cloudflare account. That's Cloudflare's own backup, and this program can't shorten it.

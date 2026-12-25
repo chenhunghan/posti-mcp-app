@@ -10,7 +10,7 @@ import { Parcels } from "../parcels.js";
 import { Posti } from "../posti/client.js";
 import { createServer } from "../server.js";
 import { type Env, keysOf, newKey } from "./env.js";
-import { fetchOnce } from "./fetch-once.js";
+import { type Relay, relayed, through } from "./relay.js";
 import { type Connecting, Vault } from "./vault.js";
 
 /** Which assistant asks, added by index.ts once its token was checked */
@@ -60,13 +60,17 @@ export class ParcelList extends DurableObject<Env> {
   private open(): Promise<Parts> {
     this.parts ??= keysOf(this.env).then((keys) => {
       const kept = new Kept(databaseOf(this.ctx.storage), keys);
-      return { kept, vault: new Vault(kept, keys, this.env.OWNER_PIN), parcels: new Parcels(kept, new Posti(kept, fetchOnce), queue()) };
+      return { kept, vault: new Vault(kept, keys, this.env.OWNER_PIN), parcels: new Parcels(kept, new Posti(kept, relayed), queue()) };
     });
     this.parts.catch(() => (this.parts = undefined));
     return this.parts;
   }
 
   /** An assistant's request, already checked by index.ts. */
+  answer(request: Request, relay: Relay): Promise<Response> {
+    return through(relay, () => this.fetch(request));
+  }
+  /** Also called by the version before, while an update is under way. */
   override async fetch(request: Request): Promise<Response> {
     const { vault, parcels } = await this.open();
     if (vault.isDisconnected(request.headers.get(GRANT) ?? "")) return new Response(null, { status: 401 });
