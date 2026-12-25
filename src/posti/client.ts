@@ -7,7 +7,7 @@
 import packageJson from "../../package.json" with { type: "json" };
 import type { Kept } from "../kept.js";
 import { Tell } from "../tell.js";
-import { clock } from "../when.js";
+import { clockAndDay } from "../when.js";
 import { type Answer, NoAnswer, type Send } from "./send.js";
 
 export const PASS_URL = "https://auth-service.posti.fi/api/v1/anonymous_token";
@@ -91,7 +91,7 @@ export class Posti {
   /** Why nothing is asked of Posti now, if so. */
   paused(): string | undefined {
     const until = this.kept.get<number>("paused");
-    return until === undefined ? undefined : `Posti turned this program's requests away, so it leaves Posti alone until ${clock(until)}, Finnish time. Asking again before that doesn't help. Posti's own page may still work.`;
+    return until === undefined ? undefined : `Posti turned this program's requests away, so it leaves Posti alone until ${clockAndDay(until, this.kept.now())}, Finnish time. Asking again before that doesn't help. Posti's own page may still work.`;
   }
 
   /**
@@ -103,7 +103,7 @@ export class Posti {
     const paused = this.paused();
     if (paused) throw new Tell(paused);
     const allowed = this.kept.allow({ what: "searches", most: MOST_SEARCHES.minute, ms: MINUTE }, { what: "searches today", most: MOST_SEARCHES.day, ms: 1440 * MINUTE });
-    if (!allowed.ok) throw new Tell(`This program asks Posti about ${MOST_SEARCHES.minute} codes a minute and ${MOST_SEARCHES.day} a day at most. It can go on ${allowed.waitMs > 90_000 ? `after ${clock(this.kept.now() + allowed.waitMs)}, Finnish time` : `in ${Math.ceil(allowed.waitMs / 1000)} seconds`}.`);
+    if (!allowed.ok) throw new Tell(`This program asks Posti about ${MOST_SEARCHES.minute} codes a minute and ${MOST_SEARCHES.day} a day at most. It can go on ${allowed.waitMs > 90_000 ? `after ${clockAndDay(this.kept.now() + allowed.waitMs, this.kept.now())}, Finnish time` : `in ${Math.ceil(allowed.waitMs / 1000)} seconds`}.`);
 
     const body = JSON.stringify({ operationName: "SearchShipments", query: search(fields), variables: { page: 1, pageSize: 20, type: "PUBLIC_SHIPMENTS", searchTerms: [code], role: null, locale } });
     const ask = async () => {

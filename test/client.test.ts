@@ -70,6 +70,14 @@ describe("asking Posti", () => {
     expect((await posti.search(LOCKER)).hits).toHaveLength(1);
   });
 
+  test("a time to wait for that's on another day is said with the day", async () => {
+    const { clock, fake, posti } = await visitor();
+    fake.instead = () => ({ status: 429, headers: { "Retry-After": "86400" } });
+    await expect(posti.search(LOCKER)).rejects.toThrow("until 17:05 on Thu 24 Dec 2026, Finnish time.");
+    clock.now += 7 * 60 * MINUTE;
+    await expect(posti.search(LOCKER)).rejects.toThrow("until 17:05, Finnish time.");
+  });
+
   test("nothing is asked again after a problem, and none is taken for an empty answer", async () => {
     const { fake, posti } = await visitor();
     await posti.search(LOCKER);
@@ -126,7 +134,7 @@ describe("asking Posti", () => {
       await posti.search(LOCKER);
     }
     clock.now += MINUTE;
-    await expect(posti.search(LOCKER)).rejects.toThrow("It can go on after 17:05, Finnish time.");
+    await expect(posti.search(LOCKER)).rejects.toThrow("It can go on after 17:05 on Thu 24 Dec 2026, Finnish time.");
     expect(fake.searches).toHaveLength(MOST_SEARCHES.day);
   });
 
@@ -155,7 +163,7 @@ describe("asking Posti", () => {
     clock.now += 60 * MINUTE;
     // The first is a day old by now
     await search(1);
-    await expect(posti.search(LOCKER)).rejects.toThrow("It can go on after 16:07, Finnish time.");
+    await expect(posti.search(LOCKER)).rejects.toThrow("It can go on after 16:07 on Fri 25 Dec 2026, Finnish time.");
     expect(fake.searches).toHaveLength(MOST_SEARCHES.day + 1);
   });
 

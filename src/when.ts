@@ -33,6 +33,8 @@ export function sayDay(time: string): string {
   const name = weekday(dayOf(time));
   return `${name.slice(0, 1)}${name.slice(1, 3).toLowerCase()} ${Number(time.slice(8, 10))} ${MONTHS[Number(time.slice(5, 7)) - 1]} ${time.slice(0, 4)}`;
 }
+/** "17:05", with the day when that isn't today */
+export const clockAndDay = (at: number, now: number): string => `${clock(at)}${dayOf(inFinland(at)) === dayOf(inFinland(now)) ? "" : ` on ${sayDay(inFinland(at))}`}`;
 /** How far a day is from today */
 export function sayDistance(today: string, day: string): string {
   const n = daysBetween(today, day);
