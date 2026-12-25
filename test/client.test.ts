@@ -11,7 +11,7 @@ async function visitor() {
   const fake = (await fakePosti()).add(LOCKER, inLocker());
   fake.now = () => clock.now;
   const kept = memory(() => clock.now);
-  return { clock, fake, posti: new Posti(kept, send), again: () => new Posti(kept, send) };
+  return { clock, fake, kept, posti: new Posti(kept, send), again: () => new Posti(kept, send) };
 }
 
 describe("asking Posti", () => {
@@ -128,5 +128,50 @@ describe("asking Posti", () => {
     clock.now += MINUTE;
     await expect(posti.search(LOCKER)).rejects.toThrow("It can go on after 17:05, Finnish time.");
     expect(fake.searches).toHaveLength(MOST_SEARCHES.day);
+  });
+
+  test("the limit holds for any minute, not only for the one that the first search begins", async () => {
+    const { clock, posti } = await visitor();
+    await posti.search(LOCKER);
+    clock.now += 58_000;
+    for (let i = 1; i < MOST_SEARCHES.minute; i++) await posti.search(LOCKER);
+    clock.now += 2_000;
+    // Only the first is a minute old
+    await posti.search(LOCKER);
+    await expect(posti.search(LOCKER)).rejects.toThrow("It can go on in 58 seconds.");
+  });
+
+  test("a day's searches late in one day count far into the next", async () => {
+    const { clock, fake, posti } = await visitor();
+    const search = async (times: number) => {
+      for (let i = 0; i < times; i++) {
+        if (i % MOST_SEARCHES.minute === 0) clock.now += MINUTE;
+        await posti.search(LOCKER);
+      }
+    };
+    await search(1);
+    clock.now += 23 * 60 * MINUTE;
+    await search(MOST_SEARCHES.day - 1);
+    clock.now += 60 * MINUTE;
+    // The first is a day old by now
+    await search(1);
+    await expect(posti.search(LOCKER)).rejects.toThrow("It can go on after 16:07, Finnish time.");
+    expect(fake.searches).toHaveLength(MOST_SEARCHES.day + 1);
+  });
+
+  // It noted only how many there were and when their time ends, not when each of them was
+  test("searches that 0.2.0 counted still count, as if all but the first were just now", async () => {
+    const { clock, fake, kept, posti } = await visitor();
+    kept.put("limit searches", { count: 15, until: clock.now + 30_000 }, 30_000);
+    kept.put("limit searches today", { count: MOST_SEARCHES.day - 6, until: clock.now + 180 * MINUTE }, 180 * MINUTE);
+    for (let i = 15; i < MOST_SEARCHES.minute; i++) await posti.search(LOCKER);
+    await expect(posti.search(LOCKER)).rejects.toThrow("It can go on in 30 seconds.");
+    clock.now += 30_000;
+    await posti.search(LOCKER);
+    await expect(posti.search(LOCKER)).rejects.toThrow("It can go on after 20:05, Finnish time.");
+    clock.now += 180 * MINUTE;
+    await posti.search(LOCKER);
+    await expect(posti.search(LOCKER)).rejects.toThrow("It can go on after 17:05 on Thu 24 Dec 2026, Finnish time.");
+    expect(fake.searches).toHaveLength(7);
   });
 });

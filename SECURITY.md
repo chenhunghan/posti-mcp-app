@@ -28,7 +28,7 @@ It only reads. Nothing it sends changes anything at Posti. When Posti answers 40
 | --- | --- |
 | Your list: codes, names, what Posti last said about each, and what you were last told | You remove a parcel, or ask after its time is over: 14 days after it was delivered, or 90 days without news |
 | Posti's pass for visitors | It ends, about an hour |
-| How often Posti was asked, and until when it's left alone | A day at most |
+| When Posti was asked in the last day, and until when it's left alone | A day at most |
 | On Cloudflare: wrong PINs and new connections, with the internet address they came from, and which assistants you disconnected | A day at most, and 61 days for the last |
 
 A code that you only look up stays in memory for a while, and is never written down.
