@@ -1,6 +1,6 @@
 /** The texts of the answers. What Posti or a sender wrote is in quotes. */
 import type { Look, Result, Saved } from "./parcels.js";
-import { done, LEAVES } from "./parcels.js";
+import { done, LEAVES, state } from "./parcels.js";
 import { pageOf } from "./posti/code.js";
 import { type Event, type Hours, isDone, isReady, type Parcel, type Pickup } from "./posti/parcel.js";
 import * as words from "./posti/words.js";
@@ -187,10 +187,10 @@ export function block({ code, look, problem }: Result, saved: Pick<Saved, "name"
   const list = (lines: string[]) => lines.map((l) => `\n- ${l}`).join("");
   if (!look.parcels.length) return `${title}: ${NOT_FOUND}${list(notes)}`;
   const seen = saved?.seen;
-  const first = look.parcels[0]!;
-  const isNew = seen && (seen.status !== first.status || (first.events[0]?.at ?? "") > (seen.event ?? ""));
-  if (look.parcels.length === 1) return `${title}: ${isNew ? "NEW. " : ""}${statusLine(first)}${list([...parcelLines(first, code, { ...how, seen }), ...notes])}`;
-  return `${title}: Posti finds ${look.found} parcels with it${look.found > look.parcels.length ? `, here are ${look.parcels.length}` : ""}.${list(notes)}${look.parcels.map((p, i) => `\n(${i + 1}) ${statusLine(p)}${list(parcelLines(p, code, how))}`).join("")}`;
+  const { status, event = "" } = state(look);
+  const start = `${title}: ${seen && (seen.status !== status || event > (seen.event ?? "")) ? "NEW. " : ""}`;
+  if (look.parcels.length === 1) return `${start}${statusLine(look.parcels[0]!)}${list([...parcelLines(look.parcels[0]!, code, { ...how, seen }), ...notes])}`;
+  return `${start}Posti finds ${look.found} parcels with it${look.found > look.parcels.length ? `, here are ${look.parcels.length}` : ""}.${list(notes)}${look.parcels.map((p, i) => `\n(${i + 1}) ${statusLine(p)}${list(parcelLines(p, code, { ...how, seen }))}`).join("")}`;
 }
 
 /** What needs the person first, then what's coming, then what's done. */

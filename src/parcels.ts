@@ -66,7 +66,7 @@ export class Parcels {
   private current(): Saved[] {
     const today = inFinland(this.now());
     return this.all().filter(({ look, added }) => {
-      const last = look?.parcels.flatMap((p) => p.events[0]?.at ?? []).sort().at(-1) ?? "";
+      const last = state(look).event ?? "";
       const from = last > inFinland(added) ? last : inFinland(added);
       return daysBetween(from, today) <= (done(look) ? LEAVES.done : LEAVES.silent);
     });
@@ -139,12 +139,18 @@ export class Parcels {
   }
   /** Notes what the person has been told, so that the next answer can say what's new. */
   told(codes: string[]): void {
-    this.change((list) => list.map((s) => (codes.includes(s.code) ? { ...s, seen: { at: this.now(), status: s.look?.parcels[0]?.status, event: s.look?.parcels[0]?.events[0]?.at } } : s)));
+    this.change((list) => list.map((s) => (codes.includes(s.code) ? { ...s, seen: { at: this.now(), ...state(s.look) } } : s)));
   }
   remove(code: string): void {
     this.change((list) => list.filter((s) => s.code !== code));
   }
 }
+
+/** What tells whether there's news: the status of each parcel, and the last event of any */
+export const state = (look: Look | undefined): { status?: string; event?: string } => ({
+  status: look?.parcels.map((p) => p.status).sort().join() || undefined,
+  event: look?.parcels.flatMap((p) => p.events[0]?.at ?? []).sort().at(-1),
+});
 
 /** All that a code finds is delivered. Of more than are kept only sorted ones tell that: delivered ones come last */
 export const done = (look: Look | undefined): boolean => Boolean(look?.parcels.length) && look!.parcels.every(isDone) && (look!.sorted || look!.found <= MOST_FOUND);

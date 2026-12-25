@@ -404,6 +404,28 @@ describe("the person's list", () => {
     expect(await call("my_parcels")).toMatch(/1 needs the person[^]*"order"[^]*Pick it up by Tue 29 Dec 2026/);
   });
 
+  test("a code that finds two parcels: news of either is new, once", async () => {
+    const { clock, call, posti } = await assistant();
+    posti.add(ORDER, coming(), coming(LOCKER));
+    await call("save_parcel", { code: ORDER, name: "order" });
+    clock.now += FRESH_MS;
+    expect(await call("my_parcels")).not.toContain("NEW");
+    posti.add(ORDER, coming(), inLocker());
+    clock.now += FRESH_MS;
+    const news = await call("my_parcels");
+    expect(news).toMatch(/"order" \(ORDER123456789\): NEW\. Posti finds 2 parcels with it\.\n\(1\) Ready for pickup\n/);
+    // Only what's new to the person is called new
+    expect(news.match(/- New: .*/g)).toEqual(['- New: Wed 23 Dec 2026 14:02, HELSINKI: "The item is ready for pickup in the parcel locker"']);
+    expect(await call("my_parcels")).not.toMatch(/NEW|New:/);
+    // Also when it's the other one: an event, and then only its status
+    for (const other of [{ ...coming(), events: [event("2026-12-23T15:12:00.000Z", "Left the sorting centre")] }, { ...coming(), status: status("IN_DELIVERY"), events: null }]) {
+      posti.add(ORDER, other, inLocker());
+      clock.now += FRESH_MS;
+      expect(await call("my_parcels")).toMatch(/NEW\. Posti finds 2 parcels with it\.\n\(1\) Ready for pickup\n/);
+      expect(await call("my_parcels")).not.toContain("NEW");
+    }
+  });
+
   test("delivered ones aren't asked about again, and leave after a while", async () => {
     const { clock, call, posti, stored } = await assistant();
     posti.add(DONE, delivered());
