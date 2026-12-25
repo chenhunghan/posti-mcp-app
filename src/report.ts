@@ -226,7 +226,7 @@ export function myParcels(results: Result[], saved: Saved[], now: number): strin
   const parts = sorted.map(({ r }, i) => {
     const whole = block(r, of(r.code), { now });
     short ||= (left -= whole.length) < 0;
-    return short ? `${i + 1}. ${whole.split("\n")[0]}` : `\n${i + 1}. ${whole}`;
+    return short ? `${i + 1}. ${whole.split("\n")[0]!.replace(NOT_FOUND, "Posti shows nothing for this code now")}` : `\n${i + 1}. ${whole}`;
   });
   const lines = [
     `${header(now)} ${results.length} saved ${results.length === 1 ? "parcel" : "parcels"}, ${waiting || "none"} ${unknown ? "known to need" : waiting === 1 ? "needs" : "need"} the person to do something${waiting ? ", first in this list" : ""}${unknown ? `, ${unknown} not known now` : ""}.`,

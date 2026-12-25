@@ -611,6 +611,21 @@ describe("the person's list", () => {
     expect(await call("my_parcels")).toContain("No parcels are saved");
   });
 
+  test("a full list with long names, many of them not known to Posti: none is missing", async () => {
+    const { clock, call, posti } = await assistant();
+    const news = [3, 2, 1].map((n) => event(`2026-12-23T1${n}:00:00.000Z`, "The item is ready for pickup at the service point. Take an identity document with you.", "HELSINKI"));
+    for (let i = 0; i < MOST_SAVED; i++) {
+      if (i === 10) clock.now += 60_000;
+      await call("save_parcel", { code: code(i), name: `${i} ${"warm winter shoes from the web shop ".repeat(2)}`.slice(0, 60) });
+      if (i < 8) posti.add(code(i), { ...atServicePoint(code(i)), displayName: "Kenkäkauppa Esimerkki Oy", events: news });
+    }
+    posti.add(code(19), delivered(code(19)));
+    clock.now += FRESH_MS;
+    const text = await call("my_parcels");
+    for (let i = 0; i < MOST_SAVED; i++) expect(text).toContain(code(i));
+    expect(text).not.toContain("cut off here");
+  });
+
   test("a full list of the largest kind fits, and one more is refused", async () => {
     const { clock, call, posti } = await assistant();
     for (let i = 0; i < MOST_SAVED; i++) {
