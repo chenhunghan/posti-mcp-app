@@ -4,7 +4,7 @@ import { z } from "zod";
 import packageJson from "../package.json" with { type: "json" };
 import { LEAVES, MOST_SAVED, type Parcels, type Result } from "./parcels.js";
 import { tidy } from "./posti/code.js";
-import { block, header, myParcels } from "./report.js";
+import { block, header, myParcels, older } from "./report.js";
 import { Tell } from "./tell.js";
 
 const INSTRUCTIONS = `Follows parcels at Posti in Finland by tracking code. It sees what Posti's public tracking page shows to anyone who has the code. No account. Not made by Posti.
@@ -64,7 +64,7 @@ export function createServer(parcels: Parcels): McpServer {
         if (!good.length) throw new Tell(bad.join("\n"));
         const results = await parcels.look([...new Set(good)]);
         const now = parcels.now();
-        return [header(now), ...results.map((r) => block(r, { name: savedAs(r.code)?.name }, { now, history })), ...bad].join("\n\n");
+        return [header(now), ...older(results), ...results.map((r) => block(r, { name: savedAs(r.code)?.name }, { now, history })), ...bad].join("\n\n");
       }),
   );
 
@@ -101,7 +101,7 @@ export function createServer(parcels: Parcels): McpServer {
         const isNew = parcels.save(one, name?.replace(/[\p{C}\s]+/gu, " ").trim());
         const [result] = (await parcels.look([one])) as [Result];
         const now = parcels.now();
-        const text = `${isNew ? "Saved." : name ? "It was saved already. It has this name now." : "It was saved already."} ${header(now)}\n\n${block(result, savedAs(one), { now })}`;
+        const text = [`${isNew ? "Saved." : name ? "It was saved already. It has this name now." : "It was saved already."} ${header(now)}`, ...older([result]), block(result, savedAs(one), { now })].join("\n\n");
         parcels.told([result]);
         return text;
       }),

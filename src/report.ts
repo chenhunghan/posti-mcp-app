@@ -190,6 +190,9 @@ function asOf({ at }: Look, now: number): string | undefined {
 /** A long list shows this much in full. After that, each parcel gets one line, so that none is missing */
 export const LIST_CHARACTERS = 8000;
 
+/** Why some of an answer isn't from just now: each reason once, for all codes. One that isn't known at all says it itself */
+export const older = (results: Result[]): string[] => [...new Set(results.flatMap((r) => (r.problem && r.look ? [`Some of this is older: ${r.problem}`] : [])))];
+
 /** One code's part of an answer: a line with what it is, and what matters about it. */
 export function block({ code, look, problem }: Result, saved: Pick<Saved, "name" | "seen"> | undefined, how: How): string {
   const title = saved?.name ? `${quote(saved.name)} (${code})` : code;
@@ -226,7 +229,6 @@ export function myParcels(results: Result[], saved: Saved[], now: number): { tex
   const waiting = sorted.filter(({ at }) => at[0] < 2).length;
   // Without an answer, a parcel or a status
   const unknown = sorted.filter(({ r: { look }, at }) => at[0] >= 2 && (!look?.parcels.length || look.parcels.some((p) => p.status === "UNKNOWN"))).length;
-  const problems = [...new Set(results.flatMap((r) => (r.problem && r.look ? [r.problem] : [])))];
   let left = LIST_CHARACTERS;
   let short = false;
   const shown: Result[] = [];
@@ -238,7 +240,7 @@ export function myParcels(results: Result[], saved: Saved[], now: number): { tex
   });
   const lines = [
     `${header(now)} ${results.length} saved ${results.length === 1 ? "parcel" : "parcels"}, ${waiting || "none"} ${unknown ? "known to need" : waiting === 1 ? "needs" : "need"} the person to do something${waiting ? ", first in this list" : ""}${unknown ? `, ${unknown} not known now` : ""}.`,
-    ...problems.map((p) => `Some of this is older: ${p}`),
+    ...older(results),
     ...parts,
   ];
   if (short) lines.push("\nThe last ones are in short. posti_track shows them in full.");

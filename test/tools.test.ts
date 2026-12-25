@@ -356,6 +356,24 @@ describe("asking little", () => {
     }
   });
 
+  test("an older answer comes with why there's no newer one", async () => {
+    const { clock, call, posti, track } = await assistant();
+    posti.add(LOCKER, inLocker());
+    await track(LOCKER);
+    clock.now += FRESH_MS;
+    posti.instead = () => ({ status: 500 });
+    const why = "Some of this is older: Posti's tracking has a problem (status 500). Try again later.";
+    // For one that isn't known at all it's in its own line
+    const text = await track(LOCKER, COMING);
+    expect(text).toMatch(/^It's Wed 23 Dec 2026, 17:10 in Finland\.\n\nSome of this is older/);
+    expect(text.split(why)).toHaveLength(2);
+    expect(text).toContain("- As of 17:05, 5 min ago");
+    expect(text).toContain(`${COMING}: not known now. Posti's tracking has a problem`);
+    expect(await call("save_parcel", { code: LOCKER })).toContain(`\n\n${why}\n\n${LOCKER}: Ready for pickup`);
+    posti.instead = () => undefined;
+    expect(await track(LOCKER)).not.toMatch(/older|As of/);
+  });
+
   test("after a refusal nothing more is asked, and what was known is still told", async () => {
     const { clock, call, posti } = await assistant();
     for (const [n, c] of [LOCKER, COMING, CUSTOMS].entries()) await call("save_parcel", { code: c, name: `parcel ${n}` }), posti.add(c, inLocker(c));
