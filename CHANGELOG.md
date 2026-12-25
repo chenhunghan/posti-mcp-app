@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.3.0](https://github.com/chenhunghan/posti-mcp-app/compare/posti-mcp-app-v0.2.0...posti-mcp-app-v0.3.0) (2026-12-25)
+
+
+### Features
+
+* assistants can follow your parcels in routines, and look by themselves when it helps ([4569726](https://github.com/chenhunghan/posti-mcp-app/commit/4569726ad6e4f577e547034b1a9abed317c44031))
+
+
+### Bug Fixes
+
+* a delivered parcel stays in the list for 14 days, also when Posti shows no events for it ([4569726](https://github.com/chenhunghan/posti-mcp-app/commit/4569726ad6e4f577e547034b1a9abed317c44031))
+* a long list with many parcels that Posti doesn't know no longer loses the last ones ([4569726](https://github.com/chenhunghan/posti-mcp-app/commit/4569726ad6e4f577e547034b1a9abed317c44031))
+* a parcel that you look up and then save shows what's new, and keeps its last pickup day ([4569726](https://github.com/chenhunghan/posti-mcp-app/commit/4569726ad6e4f577e547034b1a9abed317c44031))
+* a payment whose amount is empty is no longer said to be 0.00 ([4569726](https://github.com/chenhunghan/posti-mcp-app/commit/4569726ad6e4f577e547034b1a9abed317c44031))
+* a pickup point that closes after midnight is no longer said to be closed for the day ([4569726](https://github.com/chenhunghan/posti-mcp-app/commit/4569726ad6e4f577e547034b1a9abed317c44031))
+* a saved code that finds several parcels says what's new too ([4569726](https://github.com/chenhunghan/posti-mcp-app/commit/4569726ad6e4f577e547034b1a9abed317c44031))
+* a saved parcel isn't deleted without asking Posti when you haven't asked for 90 days ([4569726](https://github.com/chenhunghan/posti-mcp-app/commit/4569726ad6e4f577e547034b1a9abed317c44031))
+* a waiting time that ends on another day is said with its day ([4569726](https://github.com/chenhunghan/posti-mcp-app/commit/4569726ad6e4f577e547034b1a9abed317c44031))
+* after a reset, an assistant that's open no longer shows the deleted parcels, and goes on working ([4569726](https://github.com/chenhunghan/posti-mcp-app/commit/4569726ad6e4f577e547034b1a9abed317c44031))
+* an estimate of several days is told with its last day ([4569726](https://github.com/chenhunghan/posti-mcp-app/commit/4569726ad6e4f577e547034b1a9abed317c44031))
+* at most 20 codes in any minute and 400 in any day, as promised ([4569726](https://github.com/chenhunghan/posti-mcp-app/commit/4569726ad6e4f577e547034b1a9abed317c44031))
+* one or two parcels that Posti answers strangely no longer keep the others from being asked about ([4569726](https://github.com/chenhunghan/posti-mcp-app/commit/4569726ad6e4f577e547034b1a9abed317c44031))
+* only news that you were shown counts as told ([4569726](https://github.com/chenhunghan/posti-mcp-app/commit/4569726ad6e4f577e547034b1a9abed317c44031))
+* the list no longer says that nothing needs you when it doesn't know ([4569726](https://github.com/chenhunghan/posti-mcp-app/commit/4569726ad6e4f577e547034b1a9abed317c44031))
+* when a code finds more than three parcels, one that waits for you is no longer left out ([4569726](https://github.com/chenhunghan/posti-mcp-app/commit/4569726ad6e4f577e547034b1a9abed317c44031))
+* when Posti can't be asked, looking a parcel up says why the answer is older ([4569726](https://github.com/chenhunghan/posti-mcp-app/commit/4569726ad6e4f577e547034b1a9abed317c44031))
+* when Posti doesn't say whether something is paid, the answer says that too ([4569726](https://github.com/chenhunghan/posti-mcp-app/commit/4569726ad6e4f577e547034b1a9abed317c44031))
+* while another assistant keeps Posti busy, you hear that a parcel was saved, and what's known of the others ([4569726](https://github.com/chenhunghan/posti-mcp-app/commit/4569726ad6e4f577e547034b1a9abed317c44031))
+
 ## [0.2.0](https://github.com/chenhunghan/posti-mcp-app/compare/posti-mcp-app-v0.1.1...posti-mcp-app-v0.2.0) (2026-12-23)
 
 
