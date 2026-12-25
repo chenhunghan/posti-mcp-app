@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/chenhunghan/posti-mcp-app/compare/posti-mcp-app-v0.3.1...posti-mcp-app-v0.4.0) (2026-12-25)
+
+
+### Features
+
+* ask Posti from Finland ([#10](https://github.com/chenhunghan/posti-mcp-app/issues/10)) ([d605fe9](https://github.com/chenhunghan/posti-mcp-app/commit/d605fe94787477788e2c7c8dec16724311035c5f))
+
 ## [0.3.1](https://github.com/chenhunghan/posti-mcp-app/compare/posti-mcp-app-v0.3.0...posti-mcp-app-v0.3.1) (2026-12-25)
 
 
