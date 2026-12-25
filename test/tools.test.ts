@@ -480,7 +480,51 @@ describe("the person's list", () => {
     posti.add(COMING, { ...coming(), events: [event(new Date(clock.now).toISOString(), "Still here")] });
     expect(await call("my_parcels")).toContain("2 saved parcels");
     clock.now += 3 * DAY;
+    // Posti is asked once more before the silent one goes
+    expect(await call("my_parcels")).toContain("2 saved parcels");
     expect(await call("my_parcels")).toMatch(/1 saved parcel,[^]*Still here/);
+  });
+
+  test("Posti is asked before one that nobody asked about for long leaves", async () => {
+    for (const before of [undefined, { status: 500 }]) {
+      const { clock, call, posti } = await assistant();
+      posti.instead = () => before;
+      await call("save_parcel", { code: LOCKER, name: "sofa" });
+      clock.now += (LEAVES.silent + 1) * DAY;
+      // As long as Posti doesn't answer, nothing is known about news
+      posti.instead = () => ({ status: 500 });
+      expect(await call("my_parcels")).toContain('"sofa"');
+      posti.instead = () => undefined;
+      posti.add(LOCKER, { ...inLocker(), events: [event(new Date(clock.now - DAY).toISOString(), "Ready")] });
+      expect(await call("my_parcels")).toMatch(/1 saved parcel, 1 needs the person[^]*"sofa" \(JJFI64300000000000017\): NEW\. Ready for pickup/);
+    }
+  });
+
+  test("one that Posti shows without events isn't silent: it stays while Posti shows it", async () => {
+    const { clock, call, posti } = await assistant();
+    const bare = (parcel: Raw): Raw => ({ ...parcel, events: null });
+    posti.add(LOCKER, bare(coming(LOCKER)));
+    await call("save_parcel", { code: LOCKER, name: "sofa" });
+    clock.now += (LEAVES.silent + 1) * DAY;
+    posti.add(LOCKER, bare(inLocker()));
+    expect(await call("my_parcels")).toContain("NEW. Ready for pickup");
+    clock.now += DAY;
+    expect(await call("my_parcels")).toContain('"sofa" (JJFI64300000000000017): Ready for pickup');
+    posti.parcels.clear();
+    clock.now += DAY;
+    expect(await call("my_parcels")).toContain("Posti doesn't show it any more");
+    expect(await call("my_parcels")).toContain("No parcels are saved");
+  });
+
+  test("saving a silent one again keeps it", async () => {
+    const { clock, call, posti } = await assistant();
+    await call("save_parcel", { code: LOCKER, name: "sofa" });
+    clock.now += (LEAVES.silent + 1) * DAY;
+    await call("save_parcel", { code: LOCKER });
+    expect(await call("my_parcels")).toContain('"sofa"');
+    clock.now += LEAVES.silent * DAY;
+    posti.add(LOCKER, inLocker());
+    expect(await call("my_parcels")).toContain('"sofa" (JJFI64300000000000017): NEW. Ready for pickup');
   });
 
   test("one that Posti stops showing keeps the last that was known", async () => {

@@ -64,12 +64,13 @@ export class Parcels {
   }
   private all = (): Saved[] => this.kept.get<Saved[]>("parcels") ?? [];
   private current(): Saved[] {
-    const today = inFinland(this.now());
     return this.all().filter(({ look, added }) => {
-      // Without an event: a delivered one isn't asked about again, so its answer is from when that was first seen
-      const last = state(look).event ?? (look && done(look) ? inFinland(look.at) : "");
+      // Only an answer can say that there's no news
+      if (!look) return true;
+      // Without an event, what's known is when Posti last showed it. A delivered one isn't asked about again, so for that it's when it was first seen as delivered
+      const last = state(look).event ?? (look.parcels.length && !look.gone ? inFinland(look.at) : "");
       const from = last > inFinland(added) ? last : inFinland(added);
-      return daysBetween(from, today) <= (done(look) ? LEAVES.done : LEAVES.silent);
+      return done(look) ? daysBetween(from, inFinland(this.now())) <= LEAVES.done : daysBetween(from, inFinland(look.at)) <= LEAVES.silent;
     });
   }
   /** Changes the list as it is now, which another assistant may have changed meanwhile. */
@@ -142,7 +143,7 @@ export class Parcels {
   save(code: string, name?: string): boolean {
     let isNew = false;
     this.change((list) => {
-      if (list.some((s) => s.code === code)) return list.map((s) => (s.code === code && name ? { ...s, name } : s));
+      if (list.some((s) => s.code === code)) return list.map((s) => (s.code === code ? { ...s, ...(name && { name }), added: this.now() } : s));
       if (list.length >= MOST_SAVED) throw new Tell(`The list is full: ${MOST_SAVED} parcels. Nothing was saved. Remove one with posti_remove_parcel first. posti_track looks a code up without saving it.`);
       isNew = true;
       return [...list, { code, ...(name && { name }), added: this.now() }];
