@@ -2,7 +2,7 @@
  * What a person's own computer gives: one folder with a SQLite file, and a lock.
  * Several processes use them at once, one for each assistant.
  */
-import { chmodSync, mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -54,6 +54,10 @@ export async function locked<T>(file: string, run: () => Promise<T>, waitMs = 60
   }
 }
 
+class Damaged extends Tell {}
+/** The file isn't a database any more */
+const isDamaged = (err: unknown): boolean => err instanceof Damaged || [11, 26].includes(errorOf(err));
+
 /** With a file, or in memory only when there's none. */
 export function openKept(file = ":memory:", now?: () => number): { kept: Kept; close(): void } {
   const db = new (sqlite().DatabaseSync)(file);
@@ -82,8 +86,26 @@ export function openKept(file = ":memory:", now?: () => number): { kept: Kept; c
     return { kept: new Kept(database, undefined, now), close: () => db.close() };
   } catch (err) {
     db.close();
-    // The file isn't a database any more
-    if ([11, 26].includes(errorOf(err))) throw new Tell("The file with your parcels is damaged. Delete it with the command reset.");
+    if (isDamaged(err)) throw new Damaged("The file with your parcels is damaged. Delete it with the command reset.");
     throw err;
+  }
+}
+
+/**
+ * Deletes everything that's saved. The file itself stays, because an assistant
+ * can have it open, and would go on with a deleted one that nobody else sees.
+ * Only a damaged one goes.
+ */
+export function clear(file: string): void {
+  try {
+    const { kept, close } = openKept(file);
+    try {
+      kept.removeAll("");
+    } finally {
+      close();
+    }
+  } catch (err) {
+    if (!isDamaged(err)) throw err;
+    for (const one of [file, `${file}-journal`]) rmSync(one, { force: true });
   }
 }
