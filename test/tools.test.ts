@@ -106,6 +106,27 @@ JJFI64300000000000017: Ready for pickup
     expect((await track(COMING)).split("\n")).toContain(`- ${said}`);
   });
 
+  test("an estimate of several days is said as such, and has passed only after its last one", async () => {
+    const { clock, posti, track } = await assistant();
+    const time = (type: string, timestamp: string, timestampLatest: string): Raw => ({ ...coming(), delivery: { method: "DESTINATION_ADDRESS", restrictions: [], time: { type, timestamp, timestampLatest } } });
+    const line = async (type: string, from: string, to: string) => {
+      posti.add(COMING, time(type, from, to));
+      clock.now += FRESH_MS;
+      return (await track(COMING)).split("\n").find((l) => /estimate|Comes/.test(l));
+    };
+    const span = ["2026-12-28T08:00:00Z", "2026-12-30T16:00:00Z"] as const;
+    expect(await line("ESTIMATED", ...span)).toBe("- Posti's estimate, not confirmed: Mon 28 Dec 2026 – Wed 30 Dec 2026");
+    expect(await line("DELAYED", ...span)).toBe("- Late. Posti's first estimate was Mon 28 Dec 2026 – Wed 30 Dec 2026, and it hasn't given a new one");
+    // Midnight ends the day before
+    const day = ["2026-12-27T22:00:00Z", "2026-12-28T22:00:00Z"] as const;
+    expect(await line("ESTIMATED", ...day)).toBe("- Posti's estimate, not confirmed: Mon 28 Dec 2026 (in 5 days)");
+    clock.now = Date.parse("2026-12-29T10:00:00Z");
+    expect(await line("ESTIMATED", ...span)).toBe("- Posti's estimate, not confirmed: Mon 28 Dec 2026 – Wed 30 Dec 2026");
+    expect(await line("CONFIRMED", ...day)).toBe("- Comes Mon 28 Dec 2026 (yesterday): confirmed by Posti. That day has passed, and Posti hasn't given a new one");
+    clock.now = Date.parse("2026-12-31T10:00:00Z");
+    expect(await line("ESTIMATED", ...span)).toBe("- Posti's estimate, not confirmed: Mon 28 Dec 2026 – Wed 30 Dec 2026. That day has passed, and Posti hasn't given a new one");
+  });
+
   test("a delivery day is never made up", async () => {
     const { clock, posti, track } = await assistant();
     posti.add(COMING, { ...coming(), delivery: null }).add(LOCKER, coming(LOCKER, "ESTIMATED"));

@@ -83,13 +83,18 @@ function statusLine(p: Parcel): string {
   return parts.join(", ");
 }
 
+/** When a span is over. Midnight ends the day before */
+const lastOf = (from: string, to: string | undefined): string => (!to || (daysBetween(from, to) === 1 && timeOf(to) === "00:00") ? from : to);
+
 /** The day of delivery as Posti gives it: confirmed, estimated or none. Never one of our own. */
 function timeLine(p: Parcel, today: string): string | undefined {
   if (isReady(p) || isDone(p) || p.status.startsWith("RETURN")) return undefined;
   if (!p.time) return "Posti didn't give a delivery day";
   const { type, from, to } = p.time;
-  const day = `${sayDay(from)} (${sayDistance(today, from)})`;
-  const past = daysBetween(today, to ?? from) < 0 ? ". That day has passed, and Posti hasn't given a new one" : "";
+  const first = `${sayDay(from)} (${sayDistance(today, from)})`;
+  const last = lastOf(from, to);
+  const day = dayOf(last) === dayOf(from) ? first : `${sayDay(from)} – ${sayDay(last)}`;
+  const past = daysBetween(today, last) < 0 ? ". That day has passed, and Posti hasn't given a new one" : "";
   switch (type) {
     case "CONFIRMED":
     case "SELECTED":
@@ -99,14 +104,14 @@ function timeLine(p: Parcel, today: string): string | undefined {
     case "DELAYED":
       return `Late. Posti's first estimate was ${day}, and it hasn't given a new one`;
     case "ESTIMATION_OF_DELIVERY_TIME_SELECTION":
-      return `A delivery time can be chosen on ${day} at the earliest. No delivery day yet`;
+      return `A delivery time can be chosen on ${first} at the earliest. No delivery day yet`;
     default:
       return `Posti says "${type}" ${window(from, to, day)}: whether that's certain isn't known`;
   }
 }
 /** With the times only when they say something */
 function window(from: string, to: string | undefined, day: string): string {
-  if (to && dayOf(to) !== dayOf(from) && !(daysBetween(from, to) === 1 && timeOf(to) === "00:00")) return `${sayDay(from)} – ${sayDay(to)}`;
+  if (dayOf(lastOf(from, to)) !== dayOf(from)) return day;
   const [opens, closes] = [timeOf(from), to && timeOf(to)];
   if (!opens || (opens === "00:00" && (!closes || closes === "00:00" || closes === "23:59"))) return day;
   return `${day} ${closes && closes !== opens ? `${opens}–${closes}` : `at ${opens}`}`;
