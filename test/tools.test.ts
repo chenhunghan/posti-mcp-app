@@ -69,6 +69,22 @@ JJFI64300000000000017: Ready for pickup
     expect(await track(SERVICE)).toContain("Pick it up by Sat 26 Dec 2026 (yesterday). That day has passed, so ask Posti whether it's still there");
   });
 
+  test("a place that's open past midnight isn't said to be closed, on the last day or in the night after", async () => {
+    const { clock, posti, track } = await assistant();
+    clock.now = Date.parse("2026-12-29T15:05:00Z");
+    const place = inLocker()["pickupPoint"] as Raw;
+    const open = (closed: string[] = []): Raw => ({ ...inLocker(), pickupPoint: { ...place, exceptions: [], openingHours: (place["openingHours"] as Raw[]).map((h) => ({ ...h, closed: closed.includes(String(h["dayOfWeek"])), opens: "10:00", closes: "02:00" })) } });
+    posti.add(LOCKER, open());
+    expect(await track(LOCKER)).toContain("- Pick it up by Tue 29 Dec 2026 (today)\n- Where: Parcel locker, K-Market Esimerkki, Keksintie 1, 00999 HELSINKI (Next to the entrance)\n- Hours: today 10:00–02:00, open now; tomorrow 10:00–02:00\n");
+    clock.now = Date.parse("2026-12-29T22:30:00Z");
+    expect(await track(LOCKER)).toContain("- Hours: open now until 02:00; today 10:00–02:00; tomorrow 10:00–02:00\n");
+    posti.add(LOCKER, open(["WEDNESDAY"]));
+    clock.now = Date.parse("2026-12-29T23:59:00Z");
+    expect(await track(LOCKER)).toContain("- Hours: open now until 02:00; today closed; tomorrow 10:00–02:00\n");
+    clock.now = Date.parse("2026-12-30T00:05:00Z");
+    expect(await track(LOCKER)).toContain("- Hours: today closed; tomorrow 10:00–02:00\n");
+  });
+
   test("a pickup code is given only when the parcel is ready", async () => {
     const { posti, track } = await assistant();
     posti.add(LOCKER, { ...inLocker(), status: status("IN_TRANSPORT") }).add(DONE, { ...inLocker(DONE), status: status("DELIVERED") });

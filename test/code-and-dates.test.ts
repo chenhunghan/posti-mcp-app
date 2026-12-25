@@ -76,4 +76,9 @@ describe("opening hours", () => {
     expect(hoursOn(p, "2026-12-25")).toBeUndefined();
     expect(hoursOn(p, "2027-01-01")?.text).toBe("08:00–16:00");
   });
+
+  test("a place that closes after midnight is open until the day ends", () => {
+    const p = pickup({ exceptions: [], openingHours: [day("WEDNESDAY", "10:00", "14:00"), day("WEDNESDAY", "17:00", "02:00")] });
+    expect(["09:59", "10:00", "14:00", "17:00", "23:59"].map((at) => hoursOn(p, "2026-12-23", at))).toEqual([undefined, "14:00", undefined, "02:00", "02:00"].map((until) => ({ text: "10:00–14:00, 17:00–02:00", open: true, night: "02:00", ...(until && { until }) })));
+  });
 });

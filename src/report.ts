@@ -20,6 +20,8 @@ interface Day {
   open: boolean;
   /** Until when it's open, if it's open at this moment */
   until?: string;
+  /** When it closes in the night after */
+  night?: string;
 }
 
 /** A day's hours, an exception before the usual ones. Undefined when Posti doesn't say. */
@@ -32,9 +34,12 @@ export function hoursOn({ hours, exceptions }: Pickup, day: string, at = ""): Da
   if (those.some((h) => h.allDay)) return { text: `24 hours${more}`, open: true, until: "24:00" };
   const spans = those.flatMap((h) => (h.closed || !h.opens || !h.closes ? [] : [[h.opens, h.closes === "00:00" ? "24:00" : h.closes] as const])).sort();
   if (!spans.length) return { text: `closed${more}`, open: false };
-  const until = spans.find(([opens, closes]) => opens <= at && at < closes)?.[1];
+  // It can close after midnight
+  const ahead = ([opens, closes]: readonly [string, string]) => at < closes || closes <= opens;
+  const until = spans.find((s) => s[0] <= at && ahead(s))?.[1];
+  const night = spans.find(([opens, closes]) => closes <= opens)?.[1];
   // Whether anything is left of the day
-  return { text: `${spans.map((s) => s.join("–")).join(", ")}${more}`, open: spans.some(([, closes]) => at < closes), ...(until && { until }) };
+  return { text: `${spans.map((s) => s.join("–")).join(", ")}${more}`, open: spans.some(ahead), ...(until && { until }), ...(night && { night }) };
 }
 
 function hoursLine(pickup: Pickup, now: number): string | undefined {
@@ -42,6 +47,8 @@ function hoursLine(pickup: Pickup, now: number): string | undefined {
   const last = pickup.last && dayOf(pickup.last);
   const [first, next] = [hoursOn(pickup, today, at), hoursOn(pickup, addDays(today, 1))];
   const parts: string[] = [];
+  const night = hoursOn(pickup, addDays(today, -1))?.night;
+  if (night && at < night) parts.push(`open now until ${night}`);
   if (first) parts.push(`today ${first.text}${first.until ? ", open now" : first.open || first.text.startsWith("closed") ? "" : ", closed for today"}`);
   if (next) parts.push(`tomorrow ${next.text}`);
   // Two closed days in a row: when is it open again?
