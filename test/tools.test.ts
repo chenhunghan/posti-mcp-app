@@ -353,6 +353,24 @@ describe("the person's list", () => {
     expect(text.length).toBeLessThan(3600);
   });
 
+  test("one that nothing is known about isn't counted as one that needs nothing", async () => {
+    const { clock, call, posti } = await assistant();
+    const first = async () => ((clock.now += FRESH_MS), (await call("my_parcels")).split("\n")[0]!.split(". ")[1]);
+    posti.instead = () => ({ status: 500 });
+    await call("save_parcel", { code: LOCKER });
+    expect(await first()).toBe("1 saved parcel, none known to need the person to do something, 1 not known now.");
+    posti.instead = () => undefined;
+    // Posti shows nothing for it, or no status
+    expect(await first()).toBe("1 saved parcel, none known to need the person to do something, 1 not known now.");
+    posti.add(LOCKER, { ...inLocker(), status: null }).add(SERVICE, atServicePoint()).add(COMING, coming());
+    for (const c of [SERVICE, COMING]) await call("save_parcel", { code: c });
+    expect(await first()).toBe("3 saved parcels, 1 known to need the person to do something, first in this list, 1 not known now.");
+    posti.add(LOCKER, inLocker());
+    expect(await first()).toBe("3 saved parcels, 2 need the person to do something, first in this list.");
+    posti.add(LOCKER, coming(LOCKER)).add(SERVICE, delivered(SERVICE));
+    expect(await first()).toBe("3 saved parcels, none need the person to do something.");
+  });
+
   test("says what's new since the person last asked, once", async () => {
     const { clock, call, posti } = await assistant();
     posti.add(LOCKER, coming(LOCKER));

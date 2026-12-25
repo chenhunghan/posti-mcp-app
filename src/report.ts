@@ -218,6 +218,8 @@ export function myParcels(results: Result[], saved: Saved[], now: number): strin
   const of = (code: string) => saved.find((s) => s.code === code);
   const sorted = results.map((r) => ({ r, at: rank(r) })).sort((a, b) => byRank(a.at, b.at));
   const waiting = sorted.filter(({ at }) => at[0] < 2).length;
+  // Without an answer, a parcel or a status
+  const unknown = sorted.filter(({ r: { look }, at }) => at[0] >= 2 && (!look?.parcels.length || look.parcels.some((p) => p.status === "UNKNOWN"))).length;
   const problems = [...new Set(results.flatMap((r) => (r.problem && r.look ? [r.problem] : [])))];
   let left = LIST_CHARACTERS;
   let short = false;
@@ -227,7 +229,7 @@ export function myParcels(results: Result[], saved: Saved[], now: number): strin
     return short ? `${i + 1}. ${whole.split("\n")[0]}` : `\n${i + 1}. ${whole}`;
   });
   const lines = [
-    `${header(now)} ${results.length} saved ${results.length === 1 ? "parcel" : "parcels"}, ${waiting || "none"} ${waiting === 1 ? "needs" : "need"} the person to do something${waiting ? ", first in this list" : ""}.`,
+    `${header(now)} ${results.length} saved ${results.length === 1 ? "parcel" : "parcels"}, ${waiting || "none"} ${unknown ? "known to need" : waiting === 1 ? "needs" : "need"} the person to do something${waiting ? ", first in this list" : ""}${unknown ? `, ${unknown} not known now` : ""}.`,
     ...problems.map((p) => `Some of this is older: ${p}`),
     ...parts,
   ];
