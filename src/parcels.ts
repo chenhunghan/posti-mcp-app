@@ -180,10 +180,10 @@ export const state = (look: Look | undefined): { status?: string; event?: string
 });
 
 const idOf = (p: Parcel): string => p.id ?? p.packages[0] ?? "";
-/** Also those that were shown before and aren't now. Of several without any code, the latest counts */
+/** Also those that were shown before and aren't now. The latest counts: Posti can leave an event out for a while, and several can have no code */
 function toldNow(before: Seen | undefined, look: Look | undefined): Seen["events"] {
-  const now = (look?.parcels ?? []).map((p): [string, string] => [idOf(p), p.events[0]?.at ?? ""]).sort(([, a], [, b]) => (a < b ? -1 : 1));
-  return [...new Map([...(before?.events ?? []), ...now])];
+  const now = (look?.parcels ?? []).map((p): [string, string] => [idOf(p), p.events[0]?.at ?? ""]);
+  return [...new Map([...(before?.events ?? []), ...now].sort(([, a], [, b]) => (a < b ? -1 : a > b ? 1 : 0)))];
 }
 /** The last event of a parcel that the person was told: none when it's shown for the first time */
 export const lastTold = (seen: Seen, p: Parcel): string => (seen.events ? seen.events.find(([id]) => id === idOf(p))?.[1] : seen.event) ?? "";

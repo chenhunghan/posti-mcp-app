@@ -592,6 +592,17 @@ describe("the person's list", () => {
     expect(await next()).not.toMatch(/NEW|New:/);
   });
 
+  test("an event that Posti leaves out for a while isn't new when it's back", async () => {
+    const { clock, call, posti } = await assistant();
+    const next = () => ((clock.now += FRESH_MS), call("my_parcels"));
+    posti.add(COMING, coming());
+    await call("save_parcel", { code: COMING });
+    posti.add(COMING, { ...coming(), events: null });
+    expect(await next()).not.toMatch(/NEW|New:/);
+    posti.add(COMING, coming());
+    expect(await next()).not.toMatch(/NEW|New:/);
+  });
+
   test("a code that finds two parcels without Posti's own code for them: news is told once, and only the news", async () => {
     const { clock, call, posti } = await assistant();
     const next = () => ((clock.now += FRESH_MS), call("my_parcels"));
