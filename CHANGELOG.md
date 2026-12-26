@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2](https://github.com/chenhunghan/posti-mcp-app/compare/posti-mcp-app-v0.4.1...posti-mcp-app-v0.4.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **muse:** leave the list of tools to the server ([#14](https://github.com/chenhunghan/posti-mcp-app/issues/14)) ([29d0e8c](https://github.com/chenhunghan/posti-mcp-app/commit/29d0e8cfc5950486ebd43d995133771c759917f6))
+
 ## [0.4.1](https://github.com/chenhunghan/posti-mcp-app/compare/posti-mcp-app-v0.4.0...posti-mcp-app-v0.4.1) (2026-12-25)
 
 
