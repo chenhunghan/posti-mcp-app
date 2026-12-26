@@ -204,8 +204,13 @@ JJFI64300000000000017: Ready for pickup
     expect(proactive[0]!.split(/\s+/).length).toBeLessThanOrEqual(60);
     expect(guide).toContain("\n## Be proactive\n");
     expect(guide.slice(guide.indexOf("## Check"))).toMatch(/offer .*each morning and evening/i);
-    for (const text of [proactive[0], guide]) for (const word of ["routine", "posti_my_parcels", "ready for pickup", "last pickup day", "customs"]) expect(text).toContain(word);
-    for (const text of [proactive[0], guide]) expect(text).toMatch(/posti_track\W+and \W?posti_my_parcels\W+only read, so use them on your own initiative, without asking first/);
+    for (const text of [proactive[0], guide]) for (const word of ["routine", "ready for pickup", "last pickup day", "customs"]) expect(text).toContain(word);
+    expect(proactive[0]).toMatch(/posti_track and posti_my_parcels only read/);
+    for (const text of [proactive[0], guide]) expect(text).toMatch(/only read, so use them on your own initiative, without asking first/);
+    const { tools } = await client.listTools();
+    // The server gives the list of tools: one in the guide misses what an update adds, and so does an allow-list
+    expect(tools.filter(({ name }) => guide.includes(name))).toEqual([]);
+    expect(guide).not.toMatch(/allow-?list|\ballow\s+(?:these|it|them|all|the)\b|allowed for good/i);
     for (const text of [instructions, guide]) expect(text).not.toMatch(/never in a|just asked|only when|only if|daily summary: this/i);
     expect(guide).toContain(`${FRESH_MS / 60_000} minutes`);
     expect(guide).toContain(`${MOST_SEARCHES.day} codes`);
