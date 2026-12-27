@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.3](https://github.com/chenhunghan/posti-mcp-app/compare/posti-mcp-app-v0.4.2...posti-mcp-app-v0.4.3) (2026-12-27)
+
+
+### Bug Fixes
+
+* the function that sends requests is given back when an answer ends ([#16](https://github.com/chenhunghan/posti-mcp-app/issues/16)) ([635cd2f](https://github.com/chenhunghan/posti-mcp-app/commit/635cd2f93f315b7462453f478cefd9776928eac6))
+
 ## [0.4.2](https://github.com/chenhunghan/posti-mcp-app/compare/posti-mcp-app-v0.4.1...posti-mcp-app-v0.4.2) (2026-12-26)
 
 
