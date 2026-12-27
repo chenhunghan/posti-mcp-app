@@ -19,7 +19,9 @@ const URL_ = "https://graphql.posti.fi/graphql";
 /** As Cloudflare gives it to the object */
 function given(send: Relay) {
   const letGo = vi.fn();
-  return { letGo, relay: Object.assign(send, { dup: () => Object.assign((...r: Parameters<Relay>) => send(...r), { [Symbol.dispose]: letGo }) }) as Relay };
+  const first = vi.fn();
+  const one = (dispose: () => void) => Object.assign((...r: Parameters<Relay>) => send(...r), { [Symbol.dispose]: dispose });
+  return { letGo, first, relay: Object.assign(one(first), { dup: () => one(letGo) }) as Relay };
 }
 const ask = () => relayed(URL_, {}, undefined, () => true);
 const answered = (body: string): Answer => ({ status: 200, headers: {}, body });
@@ -129,7 +131,7 @@ describe("the relay", () => {
   });
 
   test("is kept until a streamed answer has ended, and then given back", async () => {
-    const { relay, letGo } = given(async () => answered("late"));
+    const { relay, letGo, first } = given(async () => answered("late"));
     let go = () => {};
     const held = new Promise<void>((resolve) => (go = resolve));
     const answer = await through(relay, async () => {
@@ -144,15 +146,57 @@ describe("the relay", () => {
       return new Response(readable, { status: 201, headers: { "X-A": "b" } });
     });
     expect([answer.status, answer.headers.get("X-A")]).toEqual([201, "b"]);
+    expect(first).toHaveBeenCalledOnce();
     expect(letGo).not.toHaveBeenCalled();
     go();
     expect(await answer.text()).toBe("late");
     expect(letGo).toHaveBeenCalledOnce();
 
-    const other = given(async () => undefined);
-    await through(other.relay, async () => new Response(null, { status: 202 }));
-    await expect(through(other.relay, () => Promise.reject(new Error("no")))).rejects.toThrow("no");
-    expect(other.letGo).toHaveBeenCalledTimes(2);
+    expect(first).toHaveBeenCalledOnce();
+  });
+
+  test.each<[string, (relay: Relay) => Promise<unknown>]>([
+    ["an answer without a body", (relay) => through(relay, async () => new Response(null, { status: 202 }))],
+    ["an error", (relay) => expect(through(relay, () => Promise.reject(new Error("no")))).rejects.toThrow("no")],
+    ["an answer that breaks off", async (relay) => expect((await through(relay, async () => new Response(new ReadableStream({ pull: (c) => c.error(new Error("no")) })))).text()).rejects.toThrow("no")],
+  ])("is given back once after %s", async (_, run) => {
+    const { relay, letGo, first } = given(async () => undefined);
+    await run(relay);
+    expect(first).toHaveBeenCalledOnce();
+    expect(letGo).toHaveBeenCalledOnce();
+  });
+
+  test.each([false, true])("is given back once when the assistant hangs up, before Cloudflare ends the handler (after its first bytes: %s)", async (begun) => {
+    vi.useFakeTimers();
+    const { relay, letGo, first } = given(async () => undefined);
+    const answer = await through(relay, async () => new Response(new ReadableStream({ start: (c) => c.enqueue(new Uint8Array(3)) })));
+    const reader = answer.body!.getReader();
+    if (begun) await reader.read();
+    await reader.cancel();
+    expect(first).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(letGo).toHaveBeenCalledOnce();
+  });
+
+  test("is kept after the assistant hung up for the rest of the work, and until what's on its way is there", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", async () => new Response("from the object"));
+    let arrive = () => {};
+    const { relay, letGo } = given(() => new Promise((resolve) => (arrive = () => resolve(answered("from the handler")))));
+    let work: Promise<string[]> | undefined;
+    const answer = await through(relay, async () => {
+      work = (async () => [(await ask()).body, (await ask()).body, (await ask()).body])();
+      return new Response(new ReadableStream({ start: (c) => c.enqueue(new Uint8Array(3)) }));
+    });
+    await answer.body!.cancel();
+    await vi.advanceTimersByTimeAsync(15_000);
+    arrive();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(letGo).not.toHaveBeenCalled();
+    arrive();
+    // The next one has no handler any more
+    expect(await work).toEqual(["from the handler", "from the handler", "from the object"]);
+    expect(letGo).toHaveBeenCalledOnce();
   });
 
   test("what's sent once more counts, and the limit holds for it too", async () => {
